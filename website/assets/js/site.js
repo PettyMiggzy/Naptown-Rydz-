@@ -1,4 +1,5 @@
-// Crüz site: header, mobile menu, scroll reveal, fare calculator, legal-page TOC.
+// Crüz site: header, menu, reveal, fare calculator, ride board, legal TOC, plus the
+// cinematic layer (hero film + markers, story player, count-ups, parallax, galleries).
 (() => {
   const header = document.querySelector('.site-header');
   const menuBtn = document.querySelector('.menu-btn');
@@ -244,82 +245,8 @@
   }
 
   document.querySelectorAll('[data-board]').forEach((el) => {
-    if (el.closest('[data-demo]')) return; // the rider+driver demo wires its own board
     Board(el, { mini: el.dataset.board === 'mini' });
   });
-
-  // ---------- Rider + driver demo ----------
-  const demo = document.querySelector('[data-demo]');
-  if (demo) {
-    const screen = demo.querySelector('[data-rider]');
-    const TRIP = { from: 'Meridian-Kessler', to: 'Fountain Square', miles: 6.4, mins: 15, pickup: 0.9 };
-    const floor = Math.ceil(floorBid(TRIP.miles) / 50) * 50;
-    const sugg = Math.ceil(suggested(TRIP.miles) / 50) * 50;
-    const DRIVERS = [['Jordan', 'Gray Honda Civic'], ['Maria', 'Blue Toyota Camry'], ['Dee', 'White Hyundai Elantra'], ['Andre', 'Black Ford Fusion']];
-    let offer = sugg; let tip = 0; let countdown = null; let autoAccept = null;
-
-    const board = Board(demo.querySelector('[data-board]'), {
-      onAcceptMine: () => { clearTimeout(autoAccept); setTimeout(showAccepted, 700); },
-    });
-
-    // Same formula as the board: insurance covers the driver's pickup miles too.
-    const keeps = () => offer - processing(offer) - insurance(TRIP.miles + TRIP.pickup) - CFG.platformProfitCents + tip;
-
-    function showCompose() {
-      clearInterval(countdown); clearTimeout(autoAccept);
-      screen.innerHTML =
-        '<div class="r-card"><div class="r-leg"><span>From</span><b>' + TRIP.from + '</b><span>To</span><b>' + TRIP.to + '</b></div>' +
-        '<div class="r-trip">' + TRIP.miles + ' mi · about ' + TRIP.mins + ' min</div></div>' +
-        '<div class="r-card"><div class="demo-label">Your offer</div>' +
-        '<div class="r-amount"><button class="r-step" type="button" data-step="-50" aria-label="Lower offer by 50 cents">−</button>' +
-        '<output aria-live="polite">' + usd(offer) + '</output>' +
-        '<button class="r-step" type="button" data-step="50" aria-label="Raise offer by 50 cents">+</button></div>' +
-        '<div class="r-hint">Lowest allowed ' + usd(floor) + ' · suggested ' + usd(sugg) + '</div>' +
-        '<div class="r-tips" role="group" aria-label="Pre-tip">' + [0, 100, 200, 300].map((t) => '<button type="button" data-tip="' + t + '" aria-pressed="' + (t === tip) + '">' + (t ? '+' + usd(t).replace('.00', '') + ' tip' : 'No tip') + '</button>').join('') + '</div>' +
-        '<div class="r-keep"><span>Your driver keeps</span><b>' + usd(keeps()) + '</b></div></div>' +
-        '<button class="r-cta" type="button" data-post>Post my offer</button>';
-      screen.querySelector('[data-step="-50"]').disabled = offer - 50 < floor;
-    }
-
-    function showWaiting() {
-      let left = 15 * 60;
-      screen.innerHTML =
-        '<div class="r-card"><div class="demo-label">Offer is live</div><div class="r-big">' + usd(offer) + (tip ? ' + ' + usd(tip) + ' tip' : '') + '</div>' +
-        '<div class="r-trip">' + TRIP.from + ' → ' + TRIP.to + '</div>' +
-        '<div class="r-keep"><span>Expires in</span><span class="r-timer" data-timer>15:00</span></div></div>' +
-        '<div class="r-card"><p class="r-nudge">Drivers nearby can see it now. Play the driver: tap <b>Accept</b> on your ride on the board.</p>' +
-        '<div class="r-hint">Your card isn’t charged yet. We only place a hold once a driver accepts.</div></div>' +
-        '<button class="r-cta ghost" type="button" data-cancel>Cancel offer</button>';
-      const t = screen.querySelector('[data-timer]');
-      countdown = setInterval(() => { left -= 1; t.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); }, 1000);
-      const mine = { id: 'mine' + ++rideSeq, from: TRIP.from, to: TRIP.to, miles: TRIP.miles, mins: TRIP.mins, pickup: TRIP.pickup, bid: offer, tip, raisedFrom: null, mine: true, fresh: true, street: 'N Meridian St & E 54th St' };
-      board.addMine(mine);
-      autoAccept = setTimeout(() => board.acceptMine(), 12000);
-    }
-
-    function showAccepted() {
-      clearInterval(countdown);
-      const [name, car] = pick(DRIVERS);
-      const pin = String(Math.floor(1000 + Math.random() * 9000)).split('');
-      screen.innerHTML =
-        '<div class="r-card"><div class="demo-label"><b>Accepted</b></div><div class="r-big">' + name + ' is on the way</div>' +
-        '<div class="r-trip">' + car + ' · about 3 min away · 4.9 rating</div></div>' +
-        '<div class="r-card"><div class="demo-label">Your pickup PIN</div><div class="r-pin">' + pin.map((d) => '<b>' + d + '</b>').join('') + '</div>' +
-        '<div class="r-hint">Only you can see this. ' + name + ' must enter it before the trip can start.</div></div>' +
-        '<button class="r-cta ghost" type="button" data-reset>Try it again</button>';
-    }
-
-    screen.addEventListener('click', (e) => {
-      const step = e.target.closest('[data-step]');
-      const t = e.target.closest('[data-tip]');
-      if (step) { offer = Math.max(floor, offer + Number(step.dataset.step)); showCompose(); screen.querySelector('[data-step="' + step.dataset.step + '"]')?.focus(); }
-      else if (t) { tip = Number(t.dataset.tip); showCompose(); }
-      else if (e.target.closest('[data-post]')) showWaiting();
-      else if (e.target.closest('[data-cancel]')) { board.removeMine(); showCompose(); }
-      else if (e.target.closest('[data-reset]')) { board.removeMine(); offer = sugg; tip = 0; showCompose(); }
-    });
-    showCompose();
-  }
 
   // ---------- Legal TOC highlight ----------
   const tocLinks = [...document.querySelectorAll('.toc a[href^="#"]')];
@@ -336,4 +263,227 @@
     );
     map.forEach((_, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
   }
+  window.CRUZ = { CFG, insurance, processing, floorBid, suggested, usd };
+})();
+
+// ---------- Cinematic layer ----------
+(() => {
+  const P = window.CRUZ; if (!P) return;
+  const { CFG, insurance, processing, floorBid, suggested, usd } = P;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saveData = navigator.connection && navigator.connection.saveData;
+  const onScreen = (el, cb, threshold = 0.1) => {
+    if (!('IntersectionObserver' in window)) { cb(true); return; }
+    new IntersectionObserver(([e]) => cb(e.isIntersecting), { threshold }).observe(el);
+  };
+  const keeps = (offer, miles, pickup, tip = 0) => offer - processing(offer) - insurance(miles + pickup) - CFG.platformProfitCents + tip;
+  const half = (c) => Math.ceil(c / 50) * 50;
+
+  // ---- Hero film + markers ----
+  const cine = document.querySelector('[data-cine]');
+  if (cine) {
+    const media = cine.querySelector('.cine-media');
+    const video = media.querySelector('video');
+    const stage = cine.querySelector('.cine-stage');
+    const VW = 1920, VH = 1068, POSX = 0.58, POSY = 0.5;
+    if (video && !reduce && !saveData) {
+      const src = innerWidth < 900 ? video.dataset.srcSm : video.dataset.src;
+      video.src = src;
+      video.addEventListener('playing', () => video.classList.add('on'), { once: true });
+      onScreen(cine, (v) => { if (v) video.play().catch(() => {}); else video.pause(); }, 0.01);
+    }
+    let W = 0, H = 0, S = 1;
+    const fit = () => {
+      W = cine.clientWidth; H = cine.clientHeight; S = Math.max(W / VW, H / VH);
+      const dw = VW * S, dh = VH * S;
+      Object.assign(stage.style, { left: (W - dw) * POSX + 'px', top: (H - dh) * POSY + 'px', width: dw + 'px', height: dh + 'px' });
+    };
+    fit(); addEventListener('resize', fit, { passive: true });
+
+    // Two bridge lanes in video space (fractions of the frame), measured from the footage.
+    const LANES = [
+      { dir: 1, y0: 0.770, y1: 0.757 },
+      { dir: -1, y0: 0.782, y1: 0.769 },
+    ];
+    const SPOTS = [['Mass Ave', 'Fountain Sq', 2.1], ['Broad Ripple', 'Downtown', 7.4], ['Butler', 'Lucas Oil', 6.5], ['Downtown', 'IND', 16.2], ['Irvington', 'Mass Ave', 5.4], ['Speedway', 'Downtown', 6.8], ['Carmel', 'Downtown', 17.1]];
+    const icon = '/icon-192.png';
+    const marks = [];
+    const make = (i, initial) => {
+      const lane = LANES[i % 2];
+      const el = document.createElement('div');
+      const slim = i % 3 === 2;
+      el.className = 'mk' + (slim ? ' slim' : '');
+      el.innerHTML = '<i class="mk-car"></i><i class="mk-stem"></i><div class="mk-pin"><img src="' + icon + '" alt=""><b></b><small></small></div>';
+      stage.appendChild(el);
+      const m = { el, lane, slim, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
+      reset(m, initial ? Math.random() : 0);
+      marks.push(m);
+    };
+    const label = (m, b, s, ok) => {
+      m.b.textContent = b; m.s.textContent = s; m.s.className = ok ? 'ok' : '';
+      m.pin.classList.remove('pop'); void m.pin.offsetWidth; m.pin.classList.add('pop');
+    };
+    function reset(m, at) {
+      const [from, to, mi] = SPOTS[Math.floor(Math.random() * SPOTS.length)];
+      const offer = half(suggested(mi) * (0.95 + Math.random() * 0.25));
+      m.trip = { from, to, mi, offer, keep: keeps(offer, mi, 1.1) };
+      m.speed = 0.028 + Math.random() * 0.022; // frame widths per second
+      m.t = at; m.phase = 0;
+      if (!m.slim) label(m, usd(offer), 'OFFER');
+    }
+    const place = (m) => {
+      const x = m.lane.dir > 0 ? m.t : 1 - m.t;
+      const y = m.lane.y0 + (m.lane.y1 - m.lane.y0) * x;
+      m.el.style.transform = 'translate(' + (x * VW * S).toFixed(1) + 'px,' + (y * VH * S).toFixed(1) + 'px)';
+    };
+    for (let i = 0; i < 5; i++) make(i, true);
+    marks.forEach(place);
+    if (!reduce) {
+      let last = 0, raf = 0, live = false;
+      const step = (ts) => {
+        const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
+        for (const m of marks) {
+          m.t += m.speed * dt;
+          if (!m.slim) {
+            if (m.phase === 0 && m.t > 0.34) { m.phase = 1; label(m, 'Accepted', '✓ ' + m.trip.to.toUpperCase(), true); }
+            else if (m.phase === 1 && m.t > 0.62) { m.phase = 2; label(m, usd(m.trip.keep), 'DRIVER KEEPS'); }
+          }
+          if (m.t > 1.08) reset(m, -0.08);
+          place(m);
+        }
+        raf = requestAnimationFrame(step);
+      };
+      onScreen(cine, (v) => { if (v && !live) { live = true; last = 0; raf = requestAnimationFrame(step); } else if (!v && live) { live = false; cancelAnimationFrame(raf); } }, 0.01);
+    }
+  }
+
+  // ---- Story player: a rider and a driver phone, scripted ----
+  const story = document.querySelector('[data-story]');
+  if (story) {
+    const tabs = [...story.querySelectorAll('[data-step]')];
+    const R = story.querySelector('[data-phone="rider"]');
+    const D = story.querySelector('[data-phone="driver"]');
+    const TRIP = { from: 'Meridian-Kessler', to: 'Fountain Square', mi: 6.4, mins: 15, pickup: 0.9 };
+    const sugg = half(suggested(TRIP.mi)), floor = half(floorBid(TRIP.mi));
+    const FINAL = sugg + 100, TIP = 200;
+    const OTHERS = [
+      { from: 'Broad Ripple', to: 'Downtown', mi: 7.4, mins: 17, pickup: 1.6, offer: half(suggested(7.4) * 1.05), tip: 0 },
+      { from: 'Irvington', to: 'Lucas Oil Stadium', mi: 6.1, mins: 14, pickup: 3.2, offer: half(suggested(6.1)), tip: 100 },
+    ];
+    const net = (r) => keeps(r.offer, r.mi, r.pickup, r.tip);
+    const card = (r, o = {}) => '<article class="ride' + (o.cls ? ' ' + o.cls : '') + '"><div class="ride-tags">' + (o.tags || '') + '</div>' +
+      '<div class="ride-net">' + usd(net(r)) + '<small>net · ' + usd(Math.round(net(r) / (r.mi + r.pickup))) + '/mi</small></div>' +
+      '<div class="ride-offer">Rider offers ' + usd(r.offer) + (r.tip ? ' + ' + usd(r.tip) + ' tip' : '') + '</div>' +
+      '<div class="ride-route">' + r.from + ' → ' + r.to + '</div><div class="ride-meta">' + r.mi + ' mi · ' + r.mins + ' min · ' + r.pickup + ' mi away</div>' + (o.foot || '') + '</article>';
+    const mine = { ...TRIP, offer: FINAL, tip: TIP };
+    const board = (top) => (top || '') + OTHERS.map((r) => card(r, { foot: '<button class="ride-btn" type="button" tabindex="-1">Accept</button>' })).join('');
+    const compose = (offer, tip) => '<div class="r-card"><div class="r-leg"><span>From</span><b>' + TRIP.from + '</b><span>To</span><b>' + TRIP.to + '</b></div><div class="r-trip">' + TRIP.mi + ' mi · about ' + TRIP.mins + ' min</div></div>' +
+      '<div class="r-card"><div class="demo-label">Your offer</div><div class="r-amount"><span class="r-step" data-m>−</span><output>' + usd(offer) + '</output><span class="r-step" data-p>+</span></div>' +
+      '<div class="r-hint">Lowest ' + usd(floor) + ' · suggested ' + usd(sugg) + '</div>' +
+      '<div class="r-tips">' + [0, 100, 200].map((t) => '<button type="button" tabindex="-1" aria-pressed="' + (t === tip) + '"' + (t === 200 ? ' data-t2' : '') + '>' + (t ? '+' + usd(t).replace('.00', '') + ' tip' : 'No tip') + '</button>').join('') + '</div>' +
+      '<div class="r-keep"><span>Driver keeps</span><b>' + usd(keeps(offer, TRIP.mi, TRIP.pickup, tip)) + '</b></div></div><button class="r-cta" type="button" tabindex="-1" data-post>Post my offer</button>';
+    const tap = (root, sel) => { const el = root.querySelector(sel); if (el) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); } };
+    const pin = ['4', '8', '2', '1'];
+    let timers = [], cur = 0, paused = false, advance = 0;
+    const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+    const clear = () => { timers.forEach(clearTimeout); timers = []; clearTimeout(advance); };
+    const CH = [
+      { dur: 6500, run() {
+        let o = sugg, t = 0;
+        R.innerHTML = compose(o, t); D.innerHTML = board();
+        later(1300, () => { tap(R, '[data-p]'); o += 50; R.innerHTML = compose(o, t); tap(R, '[data-p]'); });
+        later(2200, () => { o += 50; R.innerHTML = compose(o, t); tap(R, '[data-p]'); });
+        later(3300, () => { t = TIP; R.innerHTML = compose(o, t); tap(R, '[data-t2]'); });
+        later(5200, () => tap(R, '[data-post]'));
+      } },
+      { dur: 6000, run() {
+        let left = 15 * 60;
+        const wait = () => '<div class="r-card fade-in"><div class="demo-label">Offer is live</div><div class="r-big">' + usd(FINAL) + ' + ' + usd(TIP) + ' tip</div><div class="r-trip">' + TRIP.from + ' → ' + TRIP.to + '</div>' +
+          '<div class="r-keep"><span>Expires in</span><span class="r-timer">' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + '</span></div></div>' +
+          '<div class="r-card"><p class="r-nudge">Drivers nearby see your offer and exactly what they’d keep.</p><div class="r-hint">No charge yet. We only hold your card once a driver accepts.</div></div>';
+        R.innerHTML = wait(); D.innerHTML = board();
+        later(900, () => { D.innerHTML = board(card(mine, { cls: 'mine enter', tags: '<span class="pill new">New</span><span class="pill tip">+$2 tip</span>', foot: '<button class="ride-btn" type="button" tabindex="-1" data-acc>Accept</button>' })); });
+        for (let i = 1; i <= 5; i++) later(i * 1000, () => { left -= 1; R.innerHTML = wait(); });
+      } },
+      { dur: 6000, run() {
+        D.innerHTML = board(card(mine, { cls: 'mine', tags: '<span class="pill tip">+$2 tip</span>', foot: '<button class="ride-btn" type="button" tabindex="-1" data-acc>Accept</button>' }));
+        R.innerHTML = '<div class="r-card"><div class="demo-label">Offer is live</div><div class="r-big">' + usd(FINAL) + ' + ' + usd(TIP) + ' tip</div><div class="r-hint">Waiting for a driver…</div></div>';
+        later(1300, () => tap(D, '[data-acc]'));
+        later(1800, () => { D.innerHTML = board(card(mine, { cls: 'done', tags: '<span class="pill you">Yours</span>', foot: '<p class="ride-unlock">Accepted · pickup unlocked: N Meridian St &amp; E 54th St</p>' })); });
+        later(2300, () => { R.innerHTML = '<div class="r-card fade-in"><div class="demo-label"><b>Accepted</b></div><div class="r-big">Jordan is on the way</div><div class="r-trip">Gray Honda Civic · 3 min · 4.9 ★</div></div><div class="mini-map fade-in"><i class="rt"><i></i></i><i class="a"></i><i class="b"></i><img src="/icon-192.png" alt=""></div><div class="r-hint fade-in">Card held for ' + usd(FINAL + TIP) + ', charged at drop-off.</div>'; });
+      } },
+      { dur: 8000, run() {
+        let n = 0;
+        const boxes = () => '<div class="r-card"><div class="demo-label">Enter rider PIN</div><div class="pinbox">' + pin.map((d, i) => '<i class="' + (i < n ? 'f' : '') + '">' + (i < n ? d : '') + '</i>').join('') + '</div>' + (n === 4 ? '<p class="ride-unlock">Trip started ✓</p>' : '<div class="r-hint">Ask the rider for their 4 digits</div>') + '</div>';
+        D.innerHTML = card(mine, { cls: 'done', tags: '<span class="pill you">Yours</span>' }) + boxes();
+        R.innerHTML = '<div class="r-card fade-in"><div class="demo-label">Your pickup PIN</div><div class="r-pin">' + pin.map((d) => '<b>' + d + '</b>').join('') + '</div><div class="r-hint">Only you see this. The trip can’t start until Jordan enters it.</div></div>';
+        for (let i = 1; i <= 4; i++) later(700 + i * 450, () => { n = i; D.innerHTML = card(mine, { cls: 'done', tags: '<span class="pill you">Yours</span>' }) + boxes(); });
+        later(4600, () => {
+          const k = keeps(FINAL, TRIP.mi, TRIP.pickup, 0);
+          R.innerHTML = '<div class="r-card fade-in"><div class="demo-label"><b>Dropped off</b></div><div class="r-big">Thanks for riding</div><div class="receipt">' +
+            '<div><span>Your offer</span><b>' + usd(FINAL) + '</b></div><div><span>Tip (100% to Jordan)</span><b>' + usd(TIP) + '</b></div>' +
+            '<div><span>Jordan keeps</span><b>' + usd(k + TIP) + '</b></div><div><span>Insurance, at cost</span><b>' + usd(insurance(TRIP.mi + TRIP.pickup)) + '</b></div>' +
+            '<div><span>Card processing</span><b>' + usd(processing(FINAL)) + '</b></div><div><span>Crüz (flat)</span><b>' + usd(CFG.platformProfitCents) + '</b></div>' +
+            '<div class="tot"><span>You paid</span><b>' + usd(FINAL + TIP) + '</b></div></div></div>';
+        });
+      } },
+    ];
+    const show = (i, user) => {
+      clear(); cur = (i + CH.length) % CH.length;
+      tabs.forEach((t, j) => { t.setAttribute('aria-selected', String(j === cur)); t.style.setProperty('--dur', CH[j].dur + 'ms'); const b = t.querySelector('.bar'); if (b) { b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; } });
+      CH[cur].run();
+      if (!reduce && !paused) advance = setTimeout(() => show(cur + 1), CH[cur].dur);
+      if (user) story.dataset.touched = '1';
+    };
+    tabs.forEach((t, i) => t.addEventListener('click', () => show(i, true)));
+    const pbtn = story.querySelector('[data-pause]');
+    pbtn?.addEventListener('click', () => {
+      paused = !paused; story.classList.toggle('paused', paused); pbtn.textContent = paused ? 'Play' : 'Pause';
+      if (paused) clearTimeout(advance); else show(cur);
+    });
+    story.querySelector('[data-replay]')?.addEventListener('click', () => { paused = false; story.classList.remove('paused'); if (pbtn) pbtn.textContent = 'Pause'; show(0, true); });
+    let started = false;
+    onScreen(story, (v) => { if (v && !started) { started = true; show(0); } else if (!v && started && !paused) { clear(); started = false; } }, 0.25);
+    show(0); clear(); // render first frame without JS timers until visible
+  }
+
+  // ---- Count-up numbers ----
+  document.querySelectorAll('[data-count]').forEach((el) => {
+    const end = parseFloat(el.dataset.count); const dec = (el.dataset.count.split('.')[1] || '').length;
+    const pre = el.dataset.pre || '', suf = el.dataset.suf || '';
+    if (reduce) return;
+    el.textContent = pre + (0).toFixed(dec) + suf;
+    let done = false;
+    onScreen(el, (v) => {
+      if (!v || done) return; done = true; const t0 = performance.now(), dur = 1400;
+      const f = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = pre + (end * e).toFixed(dec) + suf; if (p < 1) requestAnimationFrame(f); };
+      requestAnimationFrame(f);
+    }, 0.6);
+  });
+
+  // ---- Parallax ----
+  const px = [...document.querySelectorAll('.pband img, .city-hero > img')];
+  if (px.length && !reduce) {
+    let ticking = false;
+    const run = () => {
+      ticking = false;
+      for (const img of px) {
+        const r = img.parentElement.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight) continue;
+        const p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
+        img.style.transform = 'translate3d(0,' + (p * -9).toFixed(2) + '%,0)';
+      }
+    };
+    addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(run); } }, { passive: true });
+    run();
+  }
+
+  // ---- Drag-to-scroll galleries ----
+  document.querySelectorAll('[data-drag]').forEach((el) => {
+    let down = false, x0 = 0, s0 = 0, moved = false;
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; down = true; moved = false; x0 = e.clientX; s0 = el.scrollLeft; el.classList.add('drag'); });
+    addEventListener('pointerup', () => { down = false; el.classList.remove('drag'); });
+    el.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) moved = true; el.scrollLeft = s0 - dx; });
+    el.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
+  });
 })();
