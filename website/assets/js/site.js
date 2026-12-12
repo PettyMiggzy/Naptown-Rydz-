@@ -312,7 +312,7 @@
       const lane = LANES[i % 2];
       const el = document.createElement('div');
       const slim = i % 3 === 2;
-      el.className = 'mk' + (slim ? ' slim' : '');
+      el.className = 'mk' + (slim ? ' slim' : '') + (i % 2 ? ' hi' : '');
       el.innerHTML = '<i class="mk-car"></i><i class="mk-stem"></i><div class="mk-pin"><img src="' + icon + '" alt=""><b></b><small></small></div>';
       stage.appendChild(el);
       const m = { el, lane, slim, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
@@ -327,7 +327,6 @@
       const [from, to, mi] = SPOTS[Math.floor(Math.random() * SPOTS.length)];
       const offer = half(suggested(mi) * (0.95 + Math.random() * 0.25));
       m.trip = { from, to, mi, offer, keep: keeps(offer, mi, 1.1) };
-      m.speed = 0.028 + Math.random() * 0.022; // frame widths per second
       m.t = at; m.phase = 0;
       if (!m.slim) label(m, usd(offer), 'OFFER');
     }
@@ -335,20 +334,26 @@
       const x = m.lane.dir > 0 ? m.t : 1 - m.t;
       const y = m.lane.y0 + (m.lane.y1 - m.lane.y0) * x;
       m.el.style.transform = 'translate(' + (x * VW * S).toFixed(1) + 'px,' + (y * VH * S).toFixed(1) + 'px)';
+      // Fade tags out where the headline sits (left side on wide screens) and near the edges.
+      const sx = (x * VW * S + parseFloat(stage.style.left || 0)) / W;
+      const clear = W > 900 ? 0.5 : 0;
+      m.el.style.opacity = Math.max(0, Math.min(1, (sx - clear) / 0.06, (1.02 - sx) / 0.06)).toFixed(2);
     };
     for (let i = 0; i < 5; i++) make(i, true);
+    // Space markers evenly along their lane and give each lane one speed, so tags never pile up.
+    marks.forEach((m, i) => { const k = Math.floor(i / 2); m.t = (k / 3) + (i % 2) * 0.17; m.lane.speed = m.lane.speed || 0.03 + (i % 2) * 0.006; });
     marks.forEach(place);
     if (!reduce) {
       let last = 0, raf = 0, live = false;
       const step = (ts) => {
         const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
         for (const m of marks) {
-          m.t += m.speed * dt;
+          m.t += m.lane.speed * dt;
           if (!m.slim) {
             if (m.phase === 0 && m.t > 0.34) { m.phase = 1; label(m, 'Accepted', '✓ ' + m.trip.to.toUpperCase(), true); }
             else if (m.phase === 1 && m.t > 0.62) { m.phase = 2; label(m, usd(m.trip.keep), 'DRIVER KEEPS'); }
           }
-          if (m.t > 1.08) reset(m, -0.08);
+          if (m.t > 1.08) reset(m, m.t - 1.16);
           place(m);
         }
         raf = requestAnimationFrame(step);
@@ -364,7 +369,7 @@
     const R = story.querySelector('[data-phone="rider"]');
     const D = story.querySelector('[data-phone="driver"]');
     const TRIP = { from: 'Meridian-Kessler', to: 'Fountain Square', mi: 6.4, mins: 15, pickup: 0.9 };
-    const sugg = half(suggested(TRIP.mi)), floor = half(floorBid(TRIP.mi));
+    const sugg = half(suggested(TRIP.mi)), floorTxt = usd(floorBid(TRIP.mi)), suggTxt = usd(suggested(TRIP.mi));
     const FINAL = sugg + 100, TIP = 200;
     const OTHERS = [
       { from: 'Broad Ripple', to: 'Downtown', mi: 7.4, mins: 17, pickup: 1.6, offer: half(suggested(7.4) * 1.05), tip: 0 },
@@ -379,7 +384,7 @@
     const board = (top) => (top || '') + OTHERS.map((r) => card(r, { foot: '<button class="ride-btn" type="button" tabindex="-1">Accept</button>' })).join('');
     const compose = (offer, tip) => '<div class="r-card"><div class="r-leg"><span>From</span><b>' + TRIP.from + '</b><span>To</span><b>' + TRIP.to + '</b></div><div class="r-trip">' + TRIP.mi + ' mi · about ' + TRIP.mins + ' min</div></div>' +
       '<div class="r-card"><div class="demo-label">Your offer</div><div class="r-amount"><span class="r-step" data-m>−</span><output>' + usd(offer) + '</output><span class="r-step" data-p>+</span></div>' +
-      '<div class="r-hint">Lowest ' + usd(floor) + ' · suggested ' + usd(sugg) + '</div>' +
+      '<div class="r-hint">Lowest ' + floorTxt + ' · suggested ' + suggTxt + '</div>' +
       '<div class="r-tips">' + [0, 100, 200].map((t) => '<button type="button" tabindex="-1" aria-pressed="' + (t === tip) + '"' + (t === 200 ? ' data-t2' : '') + '>' + (t ? '+' + usd(t).replace('.00', '') + ' tip' : 'No tip') + '</button>').join('') + '</div>' +
       '<div class="r-keep"><span>Driver keeps</span><b>' + usd(keeps(offer, TRIP.mi, TRIP.pickup, tip)) + '</b></div></div><button class="r-cta" type="button" tabindex="-1" data-post>Post my offer</button>';
     const tap = (root, sel) => { const el = root.querySelector(sel); if (el) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); } };

@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://gocruz.app/</loc></url>
-  <url><loc>https://gocruz.app/drive</loc></url>
-  <url><loc>https://gocruz.app/safety</loc></url>
-  <url><loc>https://gocruz.app/support</loc></url>
-  <url><loc>https://gocruz.app/privacy</loc></url>
-  <url><loc>https://gocruz.app/terms</loc></url>
+  <url><loc>https://gocruz.app/</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/indianapolis</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/indianapolis-airport</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/carmel</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/fishers</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/bloomington</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/fort-wayne</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/evansville</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/indiana/south-bend</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/fare-calculator</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/faq</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/drive</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/safety</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/support</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/privacy</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://gocruz.app/terms</loc><lastmod>2026-12-12</lastmod></url>
 </urlset>

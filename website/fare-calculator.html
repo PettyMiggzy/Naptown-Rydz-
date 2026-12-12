@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rideshare fare calculator: see what your driver keeps | Crüz</title>
+  <meta name="description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a flat $3.">
+  <link rel="canonical" href="https://gocruz.app/fare-calculator">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="theme-color" content="#0a0b0d">
+  <meta name="geo.region" content="US-IN">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Crüz">
+  <meta property="og:url" content="https://gocruz.app/fare-calculator">
+  <meta property="og:title" content="Rideshare fare calculator: see what your driver keeps | Crüz">
+  <meta property="og:description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a flat $3.">
+  <meta property="og:image" content="https://gocruz.app/assets/img/og-indianapolis.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <script>document.documentElement.classList.add('js')</script>
+  <script src="/assets/js/site.js" defer></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://gocruz.app/#org","name":"Crüz","alternateName":"GoCruz","url":"https://gocruz.app/","logo":"https://gocruz.app/icon-512.png","email":"support@gocruz.app","slogan":"Name your price. Get a ride.","areaServed":{"@type":"State","name":"Indiana"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://gocruz.app/"},{"@type":"ListItem","position":2,"name":"Fare calculator","item":"https://gocruz.app/fare-calculator"}]},{"@type":"WebApplication","name":"Crüz fare calculator","url":"https://gocruz.app/fare-calculator","applicationCategory":"TravelApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="logo" href="/" aria-label="Crüz home"><img src="/assets/img/cruz-wordmark-light.svg" alt="Crüz" width="72" height="30"></a>
+    <ul class="nav-links">
+      <li><a href="/#how" aria-current="page">Ride</a></li>
+      <li><a href="/drive">Drive</a></li>
+      <li><a href="/indiana">Cities</a></li>
+      <li><a href="/safety">Safety</a></li>
+      <li><a href="/faq">FAQ</a></li>
+    </ul>
+    <div class="nav-cta">
+      <a class="btn btn-primary btn-sm" href="/drive">Drive with Crüz</a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-label="Open menu">Menu</button>
+    </div>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="city-hero" style="min-height:62svh">
+    <img src="/assets/img/mass-ave-1280.webp" srcset="/assets/img/mass-ave-640.webp 640w, /assets/img/mass-ave-1280.webp 1280w, /assets/img/mass-ave-1920.webp 1920w" sizes="100vw" width="1280" height="859" alt="Massachusetts Avenue in Indianapolis at night" fetchpriority="high">
+    <div class="wrap">
+      <ol class="crumbs reveal"><li><a href="/">Home</a></li><li><span aria-current="page">Fare calculator</span></li></ol>
+      <span class="eyebrow reveal">Fare calculator</span>
+      <h1 class="reveal d1">See the split <em>before you ride.</em></h1>
+      <p class="lede reveal d2">Pick a distance and an offer. You’ll see the lowest offer allowed, the suggested fare, and exactly where every dollar goes.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="calc reveal" data-calc>
+        <div class="calc-panel">
+          <h3>Your trip</h3>
+          <p class="hint">Launch defaults. The app shows live numbers for your state before you book.</p>
+          <div class="field">
+            <div class="field-top"><label for="miles">Trip distance</label><output id="milesOut" for="miles">6.0 mi</output></div>
+            <input id="miles" type="range" min="1" max="60" step="0.5" value="6">
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="offer">Your offer</label><output id="offerOut" for="offer">$0.00</output></div>
+            <input id="offer" type="range" min="900" max="4000" step="50" value="1600">
+            <small>Floor <b id="floorOut">$0.00</b> · Suggested <b id="suggOut">$0.00</b></small>
+          </div>
+          <p id="floorNote" class="floor-note" role="status">At or above suggested.</p>
+        </div>
+        <div class="calc-panel">
+          <h3>Your driver keeps</h3>
+          <div class="result-big" aria-live="polite"><b id="driverBig">$0.00</b><span id="driverPct"></span></div>
+          <div class="bar" aria-hidden="true"><i class="b-driver"></i><i class="b-ins"></i><i class="b-proc"></i><i class="b-plat"></i></div>
+          <ul class="legend">
+            <li><i style="background:var(--amber)"></i><span>Driver pay (<span id="perMile">$0.00/mi</span>)</span><b id="lgDriver">$0.00</b></li>
+            <li><i style="background:var(--teal)"></i><span>Rideshare insurance, at cost</span><b id="lgIns">$0.00</b></li>
+            <li><i style="background:#6f747d"></i><span>Card processing</span><b id="lgProc">$0.00</b></li>
+            <li><i style="background:var(--ink)"></i><span>Crüz booking fee (flat)</span><b id="lgPlat">$0.00</b></li>
+          </ul>
+          <p class="calc-foot">Tips go 100% to your driver and aren’t shown here. Insurance uses actual miles at the end of the trip, so the final split can move by a few cents.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow reveal">By distance</span>
+        <h2 class="reveal d1">Fares at a glance.</h2>
+      </div>
+      <div class="table-scroll reveal"><table class="fare-table">
+        <thead><tr><th scope="col">Trip</th><th scope="col">Lowest offer</th><th scope="col">Suggested</th><th scope="col">Insurance</th><th scope="col">Card fees</th><th scope="col">Crüz</th><th scope="col">Driver keeps</th></tr></thead>
+        <tbody>
+          <tr><td><b>1 mi</b></td><td>$8.32</td><td><b>$9.87</b></td><td>$0.28</td><td>$0.59</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$6.00/mi</small></td></tr>
+          <tr><td><b>2 mi</b></td><td>$8.61</td><td><b>$10.15</b></td><td>$0.56</td><td>$0.59</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$3.00/mi</small></td></tr>
+          <tr><td><b>3 mi</b></td><td>$8.90</td><td><b>$10.44</b></td><td>$0.84</td><td>$0.60</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$2.00/mi</small></td></tr>
+          <tr><td><b>5 mi</b></td><td>$10.76</td><td><b>$12.31</b></td><td>$1.40</td><td>$0.66</td><td>$3.00</td><td class="amb"><b>$7.25</b><small>$1.45/mi</small></td></tr>
+          <tr><td><b>8 mi</b></td><td>$15.18</td><td><b>$17.24</b></td><td>$2.24</td><td>$0.80</td><td>$3.00</td><td class="amb"><b>$11.20</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>10 mi</b></td><td>$18.13</td><td><b>$20.70</b></td><td>$2.80</td><td>$0.90</td><td>$3.00</td><td class="amb"><b>$14.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>15 mi</b></td><td>$25.49</td><td><b>$29.35</b></td><td>$4.20</td><td>$1.15</td><td>$3.00</td><td class="amb"><b>$21.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>20 mi</b></td><td>$32.85</td><td><b>$38.00</b></td><td>$5.60</td><td>$1.40</td><td>$3.00</td><td class="amb"><b>$28.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>25 mi</b></td><td>$40.22</td><td><b>$46.65</b></td><td>$7.00</td><td>$1.65</td><td>$3.00</td><td class="amb"><b>$35.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>30 mi</b></td><td>$47.58</td><td><b>$55.30</b></td><td>$8.40</td><td>$1.90</td><td>$3.00</td><td class="amb"><b>$42.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>40 mi</b></td><td>$62.31</td><td><b>$72.61</b></td><td>$11.20</td><td>$2.41</td><td>$3.00</td><td class="amb"><b>$56.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td><b>50 mi</b></td><td>$77.03</td><td><b>$89.91</b></td><td>$14.00</td><td>$2.91</td><td>$3.00</td><td class="amb"><b>$70.00</b><small>$1.40/mi</small></td></tr>
+        </tbody>
+      </table></div>
+      <p class="table-note">At the suggested fare, before tips. Launch defaults; the app shows live numbers for your state and exact route.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap prose">
+      <span class="eyebrow reveal">How a fare is built</span>
+      <h2 class="reveal d1">Four parts. One of them is ours.</h2>
+      <p class="reveal"><b>Driver pay.</b> Everything that’s left. The lowest offer allowed guarantees the driver at least $4.50, or $1.15 per trip mile, whichever is more. The suggested fare aims for about $1.40 per mile.</p>
+      <p class="reveal"><b>Rideshare insurance.</b> $0.28 per mile, passed through at cost and charged on actual GPS miles.</p>
+      <p class="reveal"><b>Card processing.</b> About 2.9% + 30¢, which goes to the card network, not to us.</p>
+      <p class="reveal"><b>Crüz.</b> A flat $3.00 booking fee. It doesn’t grow when you offer more, so every extra dollar you offer goes to your driver, minus the card fee.</p>
+      <p class="reveal">Tips aren’t in the table because they go 100% to the driver, and we cover the card fee on them.</p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="hero-media"><img src="/assets/img/hero-skyline-1280.webp" srcset="/assets/img/hero-skyline-640.webp 640w, /assets/img/hero-skyline-1280.webp 1280w, /assets/img/hero-skyline-1920.webp 1920w" sizes="100vw" width="1280" height="714" alt="" loading="lazy" decoding="async"></div>
+    <div class="wrap">
+      <span class="eyebrow reveal">Coming soon</span>
+      <h2 class="reveal d1">Name your price. <span class="hl">Get a ride.</span></h2>
+      <p class="lede reveal d2">Crüz is launching on iPhone and Android, statewide in Indiana first. Everywhere else, join the waitlist in the app.</p>
+      <div class="store-row reveal d3" aria-label="App stores (coming soon)">
+        <span class="store"><small>COMING SOON ON THE</small><b>App Store</b></span>
+        <span class="store"><small>COMING SOON ON</small><b>Google Play</b></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="logo" href="/" aria-label="Crüz home"><img src="/assets/img/cruz-wordmark-light.svg" alt="Crüz" width="81" height="34"></a>
+        <p>Name-your-price rideshare. Built in Indianapolis for riders and drivers who are done getting played.</p>
+        <p><a href="mailto:support@gocruz.app">support@gocruz.app</a></p>
+      </div>
+      <div><h4>Ride</h4><ul><li><a href="/#how">How it works</a></li><li><a href="/fare-calculator">Fare calculator</a></li><li><a href="/safety">Safety</a></li><li><a href="/faq">FAQ</a></li></ul></div>
+      <div><h4>Cities</h4><ul><li><a href="/indiana/indianapolis">Indianapolis</a></li><li><a href="/indiana/indianapolis-airport">IND airport</a></li><li><a href="/indiana/carmel">Carmel</a></li><li><a href="/indiana/fishers">Fishers</a></li><li><a href="/indiana/bloomington">Bloomington</a></li><li><a href="/indiana/fort-wayne">Fort Wayne</a></li><li><a href="/indiana/evansville">Evansville</a></li><li><a href="/indiana/south-bend">South Bend</a></li><li><a href="/indiana">All of Indiana</a></li></ul></div>
+      <div><h4>Company</h4><ul><li><a href="/drive">Drive with Crüz</a></li><li><a href="/support">Support</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
+    </div>
+    <div class="huge-word" aria-hidden="true"><img src="/assets/img/cruz-wordmark-light.svg" alt="" width="1100" height="461" loading="lazy"></div>
+    <div class="foot-bottom"><span>© <span data-year>2026</span> Crüz. All rights reserved.</span><span>In an emergency, call 911.</span></div>
+  </div>
+</footer>
+</body>
+</html>
