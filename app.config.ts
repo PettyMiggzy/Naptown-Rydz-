@@ -12,6 +12,7 @@ const config: ExpoConfig = {
   scheme: BRAND.scheme,
   version: '0.1.0',
   orientation: 'portrait',
+  icon: './assets/icon.png', // generated with Scenario; same mark as the website favicon
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: BUNDLE_ID,
