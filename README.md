@@ -1,0 +1,90 @@
+# Naptown Rydz
+
+Name-your-price rideshare for Indiana (iOS + Android, one Expo codebase). Riders post pickup,
+destination and an offer; nearby approved drivers accept; the trip runs through an
+Indiana TNC-compliant state machine with per-period insured-mileage tracking.
+
+> Not legal advice. Insurance limits, the personal-insurance requirement and statute
+> references must be confirmed with Indiana counsel and the TNC insurer before launch.
+> Everything that depends on those answers is a row in `platform_config`, not code.
+
+## Layout
+
+```
+app/                    expo-router screens: (rider), (driver) — placeholders for now
+src/core/               pure TypeScript shared logic (no React Native): pricing, trip
+                        state machine, GPS mileage. Unit-tested with Jest.
+src/lib/                Supabase client, background location task, driver online/offline
+supabase/migrations/    schema, RLS, RPCs (Postgres + PostGIS). Source of truth.
+supabase/tests/         end-to-end SQL test of the whole trip lifecycle
+app.config.ts           Expo config incl. background location permissions
+```
+
+## Key design decisions
+
+- **The database is authoritative.** Clients never write trips, sessions, GPS points or the
+  insurance ledger; they call `security definer` RPCs. RLS lets users read only their own rows.
+- **Atomic accept.** `accept_ride_request` is a single conditional `UPDATE`, so exactly one
+  driver can win a request.
+- **The server assigns insurance periods.** `ingest_location` decides Period 1/2/3 for every
+  GPS point from the trip's `accepted_at` / `picked_up_at`, so a modified client can't move
+  miles between insurance tiers.
+- **Mileage** (`src/core/mileage.ts` ≡ `_session_segments` in SQL): drops fixes worse than
+  50 m accuracy and jumps faster than ~120 mph, and attributes each segment to the period of
+  its earlier point. Ledger rows are written when a period closes (offline, complete, cancel).
+- **Bid floor** = `ceil(est_miles × insurance rate) + base driver minimum + platform fee`,
+  checked server-side. The server also rejects estimated miles shorter than the straight line.
+- **Compliance gate.** A driver is auto-`APPROVED` once license, personal insurance (if
+  required), identity, background check, drug-policy acknowledgement, Stripe payouts and a
+  verified vehicle are all in place. Expiry dates are re-checked every time they go online
+  (`my_online_blockers()` lists what's missing).
+- **Safety.** A 4-digit pickup PIN that only the rider can read is required to start the
+  trip (5 attempts). An intoxication report suspends the driver immediately (zero
+  tolerance). There is a public share-trip link, an in-app waybill and two-way ratings.
+- **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a
+  `driver_subscription_required` switch exist for a later monthly membership.
+
+## Defaults (placeholders — edit `platform_config`)
+
+| Setting | Default |
+|---|---|
+| Platform booking fee | $1.50 |
+| Insurance pass-through | $0.10 / mile |
+| Base driver minimum | $5.00 |
+| Match radius | 10 mi |
+| Request expiry | 15 min |
+| Personal insurance required | yes |
+
+## Running
+
+```bash
+npm install --legacy-peer-deps
+cp .env.example .env          # fill in Supabase, Google Maps, Stripe keys
+npm run typecheck
+npm test                      # src/core unit tests
+# DB tests need a local Postgres 16 + PostGIS 3:
+PGHOST=... PGPORT=... PGUSER=postgres npm run test:db
+```
+
+The app needs a development build (`npx expo run:android` or an EAS dev build). Expo Go
+can't run background location or Stripe.
+
+Applying to Supabase (a new project, not yet created):
+
+```bash
+supabase link --project-ref <ref>
+supabase db push
+```
+
+Then schedule `select public.close_stale_sessions();` every few minutes with pg_cron.
+
+## Not built yet
+
+- Edge Functions: Google Directions quote, Stripe (PaymentIntent on accept, capture on
+  `CAPTURE_PENDING`, Connect onboarding, Billing webhooks), Checkr webhook, Stripe Identity.
+- Realtime Broadcast channel authorization for live driver position (`trip:<id>`).
+- Every real screen (auth, request flow with Places, bid board list/map, trip, waybill,
+  receipt). Visual assets will be generated with Scenario.
+- Masked calling (Twilio), route-deviation alerts, admin review console.
+- Period 1 is logged as one ledger row per session; confirm the insurer accepts that or
+  needs per-gap intervals.

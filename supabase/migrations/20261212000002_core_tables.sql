@@ -1,0 +1,132 @@
+-- Naptown Rydz: users, driver compliance, vehicles, pricing, subscriptions.
+
+-- Single-row platform configuration. Pricing and compliance knobs live here, not in code.
+create table public.platform_config (
+  id boolean primary key default true check (id),
+  base_driver_min_cents integer not null default 500 check (base_driver_min_cents >= 0),
+  platform_fee_cents integer not null default 150 check (platform_fee_cents >= 0),
+  insurance_rate_cents_per_mile numeric(8, 4) not null default 10 check (insurance_rate_cents_per_mile >= 0),
+  match_radius_miles numeric(6, 2) not null default 10 check (match_radius_miles > 0),
+  ride_request_ttl_minutes integer not null default 15 check (ride_request_ttl_minutes > 0),
+  -- Insurance model: true = driver must hold verified, unexpired personal auto insurance.
+  require_personal_insurance boolean not null default true,
+  require_identity_verification boolean not null default true,
+  -- Monetization: when true, drivers need an active subscription to go online.
+  driver_subscription_required boolean not null default false,
+  drug_policy_version text not null default '2026-12-01',
+  max_pickup_pin_attempts integer not null default 5,
+  -- Driver must be this close to the pickup to mark ARRIVED_AT_PICKUP.
+  arrival_radius_m integer not null default 800 check (arrival_radius_m > 0),
+  updated_at timestamptz not null default now()
+);
+insert into public.platform_config default values;
+
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  full_name text,
+  first_name text,
+  phone text,
+  avatar_url text,
+  stripe_customer_id text unique,
+  rider_rating_avg numeric(3, 2),
+  rider_rating_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.driver_profiles (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  status public.driver_status not null default 'PENDING',
+  status_reason text,
+  photo_url text,
+
+  license_number_last4 text,
+  license_state text default 'IN',
+  license_expires_on date,
+  license_verified boolean not null default false,
+
+  personal_insurance_expires_on date,
+  personal_insurance_verified boolean not null default false,
+
+  identity_verified boolean not null default false,          -- Stripe Identity / Persona selfie + ID
+  identity_verification_ref text,
+
+  background_check_status public.background_check_status not null default 'NOT_STARTED',
+  checkr_candidate_id text unique,
+  checkr_report_id text,
+  background_checked_at timestamptz,
+
+  drug_policy_acknowledged_at timestamptz,
+  drug_policy_version text,
+
+  stripe_account_id text unique,                              -- Stripe Connect Express
+  payouts_enabled boolean not null default false,
+
+  rating_avg numeric(3, 2),
+  rating_count integer not null default 0,
+  approved_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.vehicles (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references public.driver_profiles (user_id) on delete cascade,
+  make text not null,
+  model text not null,
+  year smallint not null check (year between 1990 and 2100),
+  color text not null,
+  plate text not null,
+  plate_state text not null default 'IN',
+  vin text,
+  seats smallint not null default 4 check (seats between 1 and 8),
+  registration_expires_on date,
+  registration_verified boolean not null default false,
+  inspection_expires_on date,
+  inspection_verified boolean not null default false,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (plate_state, plate)
+);
+create index vehicles_driver_idx on public.vehicles (driver_id);
+
+-- Uploaded files live in a private storage bucket; this row tracks review state.
+create table public.driver_documents (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null references public.driver_profiles (user_id) on delete cascade,
+  vehicle_id uuid references public.vehicles (id) on delete cascade,
+  kind public.document_kind not null,
+  storage_path text not null,
+  status public.document_status not null default 'PENDING',
+  expires_on date,
+  reviewed_by uuid references auth.users (id),
+  reviewed_at timestamptz,
+  review_notes text,
+  created_at timestamptz not null default now()
+);
+create index driver_documents_driver_idx on public.driver_documents (driver_id, kind);
+
+-- Monthly subscriptions (Stripe Billing). Not enforced until platform_config says so.
+create table public.subscription_plans (
+  id uuid primary key default gen_random_uuid(),
+  audience public.subscription_audience not null,
+  name text not null,
+  price_cents integer not null check (price_cents >= 0),
+  billing_interval text not null default 'month' check (billing_interval in ('month', 'year')),
+  stripe_price_id text unique,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table public.subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  plan_id uuid not null references public.subscription_plans (id),
+  stripe_subscription_id text unique,
+  status public.subscription_status not null,
+  current_period_end timestamptz,
+  cancel_at_period_end boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index subscriptions_user_idx on public.subscriptions (user_id);
