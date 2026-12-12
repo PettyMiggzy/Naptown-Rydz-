@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crüz — Name your price. Get a ride.</title>
+  <meta name="description" content="Crüz is name-your-price rideshare. You set the fare, nearby drivers take the offers they like, and you see exactly what your driver keeps. Launching statewide in Indiana.">
+  <link rel="canonical" href="https://gocruz.app/">
+  <meta property="og:url" content="https://gocruz.app/">
+  <meta name="theme-color" content="#0a0b0d">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Crüz — Name your price. Get a ride.">
+  <meta property="og:description" content="No surge. No mystery split. You name the fare, drivers choose the rides that pay. Launching statewide in Indiana.">
+  <meta property="og:image" content="https://gocruz.app/assets/img/hero.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <script src="/assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <nav class="wrap nav" aria-label="Main">
+    <a class="logo" href="/" aria-label="Crüz home">Crüz<span class="dot">.</span></a>
+    <ul class="nav-links">
+      <li><a href="/#how">Ride</a></li>
+      <li><a href="/drive">Drive</a></li>
+      <li><a href="/safety">Safety</a></li>
+      <li><a href="/support">Support</a></li>
+    </ul>
+    <div class="nav-cta">
+      <a class="btn btn-primary btn-sm" href="/drive">Drive with Crüz</a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-label="Open menu">Menu</button>
+    </div>
+  </nav>
+</header>
+
+<main id="main">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-media"><img src="/assets/img/hero.webp" alt="" fetchpriority="high"></div>
+    <div class="wrap hero-inner">
+      <span class="eyebrow reveal">Name-your-price rideshare</span>
+      <h1 class="reveal d1">You name the price<span class="hl">.</span></h1>
+      <p class="lede reveal d2">Post where you're going and what you'll pay. Nearby drivers take the offers they like. No surge, no algorithm deciding what you're worth — and you see exactly what your driver keeps.</p>
+      <div class="hero-actions reveal d3">
+        <a class="btn btn-primary" href="#fare">Try the fare split <span class="arrow">→</span></a>
+        <a class="btn btn-ghost" href="/drive">I want to drive</a>
+      </div>
+      <div class="hero-meta reveal d3">
+        <span><i class="pulse" aria-hidden="true"></i><b>Launching statewide in Indiana</b></span>
+        <span>iPhone &amp; Android</span>
+        <span>Other states: join the waitlist in the app</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- TICKER -->
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track">
+      <span>No surge pricing</span><span>You set the fare</span><span>Drivers pick their rides</span><span>Tips stay with the driver</span><span>PIN at every pickup</span><span>See the driver's cut</span><span>Free cancel for 2 minutes</span><span>Built in Indiana</span>
+      <span>No surge pricing</span><span>You set the fare</span><span>Drivers pick their rides</span><span>Tips stay with the driver</span><span>PIN at every pickup</span><span>See the driver's cut</span><span>Free cancel for 2 minutes</span><span>Built in Indiana</span>
+    </div>
+  </div>
+
+  <!-- HOW IT WORKS -->
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow reveal">How it works</span>
+        <h2 class="reveal d1">Three taps. Your price. Your ride.</h2>
+      </div>
+      <div class="steps">
+        <article class="step reveal">
+          <h3>Drop the pin, pick the spot</h3>
+          <p>Pickup comes from your GPS. Search your destination and we map the route, so you know the miles before you name a number.</p>
+        </article>
+        <article class="step reveal d1">
+          <h3>Name your fare</h3>
+          <p>We show you the floor and a suggested price. Go with it, go higher to get picked fast, or lowball on a slow night. Add a tip up front if you want to stand out.</p>
+        </article>
+        <article class="step reveal d2">
+          <h3>A driver grabs it</h3>
+          <p>Nearby drivers see your offer and take it if it works for them. Your card is only held once someone accepts. Read the PIN to your driver and you're off.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FARE CALCULATOR -->
+  <section class="section alt" id="fare">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow reveal">The fare split</span>
+        <h2 class="reveal d1">Every dollar, <span class="hl">out in the open.</span></h2>
+        <p class="lede reveal d2">Most apps never show riders how much of the fare their driver actually keeps. We show it before you book. Slide it around — this is the same math the app runs.</p>
+      </div>
+
+      <div class="calc reveal" data-calc>
+        <div class="calc-panel">
+          <h3>Your trip</h3>
+          <p class="hint">Launch defaults. The app shows live numbers for your state before you book.</p>
+
+          <div class="field">
+            <div class="field-top"><label for="miles">Trip distance</label><output id="milesOut" for="miles">6.0 mi</output></div>
+            <input id="miles" type="range" min="1" max="40" step="0.5" value="6">
+          </div>
+
+          <div class="field">
+            <div class="field-top"><label for="offer">Your offer</label><output id="offerOut" for="offer">$0.00</output></div>
+            <input id="offer" type="range" min="900" max="4000" step="50" value="1600">
+            <small>Floor <b id="floorOut">$0.00</b> · Suggested <b id="suggOut">$0.00</b></small>
+          </div>
+
+          <p id="floorNote" class="floor-note" role="status">At or above suggested.</p>
+        </div>
+
+        <div class="calc-panel">
+          <h3>Your driver keeps</h3>
+          <div class="result-big" aria-live="polite"><b id="driverBig">$0.00</b><span id="driverPct"></span></div>
+          <div class="bar" aria-hidden="true"><i class="b-driver"></i><i class="b-ins"></i><i class="b-proc"></i><i class="b-plat"></i></div>
+          <ul class="legend">
+            <li><i style="background:var(--amber)"></i><span>Driver pay (<span id="perMile">$0.00/mi</span>)</span><b id="lgDriver">$0.00</b></li>
+            <li><i style="background:var(--teal)"></i><span>Rideshare insurance, at cost</span><b id="lgIns">$0.00</b></li>
+            <li><i style="background:#6f747d"></i><span>Card processing</span><b id="lgProc">$0.00</b></li>
+            <li><i style="background:var(--ink)"></i><span>Crüz booking fee (flat)</span><b id="lgPlat">$0.00</b></li>
+          </ul>
+          <p class="calc-foot">Tips go 100% to your driver and aren't shown here. Insurance uses actual miles at the end of the trip, so the final split can move by a few cents.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VERSUS -->
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head center">
+        <span class="eyebrow reveal">Why it's different</span>
+        <h2 class="reveal d1">Rideshare, minus the games.</h2>
+      </div>
+      <div class="versus">
+        <div class="vs-col reveal">
+          <h3>The usual apps</h3>
+          <ul>
+            <li>Surge pricing can spike fares when it rains, when it's late, when you need it most</li>
+            <li>Riders rarely see how much of the fare goes to the driver</li>
+            <li>Turning down trips can count against drivers</li>
+            <li>An algorithm you can't see sets the price</li>
+          </ul>
+        </div>
+        <div class="vs-col us reveal d1">
+          <h3>Crüz</h3>
+          <ul>
+            <li>You set the price. It never changes because of who's asking</li>
+            <li>One flat booking fee, shown on every ride</li>
+            <li>No acceptance rate. Drivers take what pays, skip what doesn't</li>
+            <li>Every price is typed by a human — you</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIDERS -->
+  <section class="section alt">
+    <div class="wrap split">
+      <div class="split-media reveal">
+        <img src="/assets/img/rider.webp" alt="A passenger buckling up in the back seat of a car at dusk" loading="lazy">
+        <div class="tag"><b>Back seat, buckled.</b>Your offer, your ride.</div>
+      </div>
+      <div class="split-body">
+        <span class="eyebrow reveal">For riders</span>
+        <h2 class="reveal d1">Pay what the trip is worth to you.</h2>
+        <ul class="checks reveal d2">
+          <li><span><b>Nobody bit? Bump it.</b> After 10 minutes you can raise your offer by as little as 50¢ and we re-ping drivers.</span></li>
+          <li><span><b>Free to change your mind.</b> Cancel free in the first 2 minutes after a driver accepts.</span></li>
+          <li><span><b>Ghost drivers don't cost you.</b> If your driver isn't actually heading your way, cancelling is free and your ride goes back on the board.</span></li>
+          <li><span><b>Your card isn't charged up front.</b> We place a hold when a driver accepts and charge at drop-off.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- DRIVERS -->
+  <section class="section">
+    <div class="wrap split flip">
+      <div class="split-media reveal">
+        <img src="/assets/img/driver.webp" alt="A rideshare driver behind the wheel at night" loading="lazy">
+        <div class="tag"><b>No acceptance rate.</b>Take the rides that pay.</div>
+      </div>
+      <div class="split-body">
+        <span class="eyebrow reveal">For drivers</span>
+        <h2 class="reveal d1">Driver-first isn't a slogan. It's the math.</h2>
+        <p class="lede reveal d2">Every offer has a floor that covers your minimum pay, insurance and fees before a rider can even post it. You see your take-home and $/mile before you accept.</p>
+        <div class="hero-actions reveal d3" style="margin-top:6px">
+          <a class="btn btn-primary" href="/drive">See driver details <span class="arrow">→</span></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="section alt">
+    <div class="wrap">
+      <div class="stats">
+        <div class="stat reveal"><b>0<em>×</em></b><span>Surge multiplier. Ever.</span></div>
+        <div class="stat reveal d1"><b>100<em>%</em></b><span>Of tips to the driver</span></div>
+        <div class="stat reveal d2"><b>4<em>-digit</em></b><span>PIN required to start every trip</span></div>
+        <div class="stat reveal d3"><b>2<em>-way</em></b><span>Ratings — drivers rate riders too</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAFETY TEASER -->
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow reveal">Safety</span>
+        <h2 class="reveal d1">Cheap rides. Never cheap on safety.</h2>
+      </div>
+      <div class="grid-3 reveal">
+        <div class="cell"><span class="k">Pickup PIN</span><h3>Right car, right rider</h3><p>Only you can see your 4-digit PIN. The trip can't start until the driver enters it.</p></div>
+        <div class="cell"><span class="k">Screened drivers</span><h3>Background-checked</h3><p>License, insurance, vehicle and a background check through Checkr before anyone drives.</p></div>
+        <div class="cell"><span class="k">Share your trip</span><h3>Someone's watching</h3><p>Send a live link so a friend can follow your ride on a map.</p></div>
+        <div class="cell"><span class="k">Zero tolerance</span><h3>Report impairment</h3><p>Report a driver for drugs or alcohol and they're suspended immediately while we review.</p></div>
+        <div class="cell"><span class="k">Dashcam badge</span><h3>Know before you go</h3><p>See if your driver runs a dashcam — and if it records audio — before you get in.</p></div>
+        <div class="cell"><span class="k">911</span><h3>Help in one tap</h3><p>Emergency call button on every live trip screen.</p></div>
+      </div>
+      <div class="hero-actions reveal" style="margin-top:34px">
+        <a class="btn btn-ghost" href="/safety">How we keep you safe <span class="arrow">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section alt" id="faq">
+    <div class="wrap">
+      <div class="section-head center">
+        <span class="eyebrow reveal">Questions</span>
+        <h2 class="reveal d1">The fine print, in plain English.</h2>
+      </div>
+      <div class="faq reveal">
+        <details>
+          <summary>Can I really offer whatever I want?</summary>
+          <div class="a"><p>Almost. Every trip has a floor — the lowest offer that still covers the driver's minimum pay, rideshare insurance, card fees and our flat booking fee. Anything above that is up to you.</p></div>
+        </details>
+        <details>
+          <summary>What if no driver takes my offer?</summary>
+          <div class="a"><p>Requests stay open for 15 minutes. After 10, you can bump your offer by 50¢ or more, which re-pings drivers and restarts the clock. You can also revive a request that expired in the last hour.</p></div>
+        </details>
+        <details>
+          <summary>When does my card get charged?</summary>
+          <div class="a"><p>We hold the fare on your card when a driver accepts and charge it when you're dropped off. If the trip is cancelled, the hold is released.</p></div>
+        </details>
+        <details>
+          <summary>What does Crüz make on a ride?</summary>
+          <div class="a"><p>A flat booking fee per ride, shown in the fare split before you book. Insurance is passed through at cost, card processing goes to the card network, and the rest goes to your driver. Tips go 100% to the driver.</p></div>
+        </details>
+        <details>
+          <summary>Are there cancellation fees?</summary>
+          <div class="a"><p>Cancel free within 2 minutes of a driver accepting, or any time your driver clearly isn't heading to you. If you leave a driver waiting at your pickup for 5 minutes and don't show, they can charge a $5 no-show fee — and it goes to them, not us.</p></div>
+        </details>
+        <details>
+          <summary>Where is Crüz available?</summary>
+          <div class="a"><p>We're launching statewide in Indiana. Everywhere else, open the app to join the waitlist for your state — we use it to decide where to go next.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BAND -->
+  <section class="band">
+    <div class="hero-media"><img src="/assets/img/city.webp" alt="" loading="lazy"></div>
+    <div class="wrap">
+      <span class="eyebrow reveal">Coming soon</span>
+      <h2 class="reveal d1">Name your price. <span class="hl">Get a ride.</span></h2>
+      <p class="lede reveal d2">Crüz is launching on iPhone and Android, statewide in Indiana first.</p>
+      <div class="store-row reveal d3" aria-label="App stores (coming soon)">
+        <span class="store"><small>COMING SOON ON THE</small><b>App Store</b></span>
+        <span class="store"><small>COMING SOON ON</small><b>Google Play</b></span>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="logo" href="/">Crüz<span class="dot">.</span></a>
+        <p>Name-your-price rideshare. Built in Indiana for riders and drivers who are done getting played.</p>
+      </div>
+      <div><h4>Ride</h4><ul><li><a href="/#how">How it works</a></li><li><a href="/#fare">Fare split</a></li><li><a href="/#faq">FAQ</a></li></ul></div>
+      <div><h4>Drive</h4><ul><li><a href="/drive">Drive with Crüz</a></li><li><a href="/drive#requirements">Requirements</a></li><li><a href="/safety">Safety</a></li></ul></div>
+      <div><h4>Company</h4><ul><li><a href="/support">Support</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
+    </div>
+    <div class="huge-word" aria-hidden="true">Crüz</div>
+    <div class="foot-bottom"><span>© <span data-year>2026</span> Crüz. All rights reserved.</span><span>In an emergency, call 911.</span></div>
+  </div>
+</footer>
+</body>
+</html>
