@@ -3,7 +3,7 @@
 --   accept   -> AUTHORIZE job: manual-capture PaymentIntent on the rider's saved card,
 --               transfer_data.destination = driver's Express account
 --   complete -> CAPTURE job: capture the fare; application fee = fare - driver payout
---   cancel   -> CANCEL job: release the hold
+--   cancel   -> CANCEL job: release the hold, or CAPTURE just the cancellation/no-show fee
 --   credit   -> PAY_CREDIT job: Stripe transfer from platform balance (e.g. screening credit)
 --
 -- The database never calls Stripe. It writes jobs to an outbox (payment_jobs); the
@@ -53,7 +53,10 @@ begin
   elsif new.status = 'COMPLETED' and old.status is distinct from 'COMPLETED' then
     insert into public.payment_jobs (action, trip_id) values ('CAPTURE', new.id) on conflict do nothing;
   elsif new.status = 'CANCELLED' and old.status is distinct from 'CANCELLED' then
-    insert into public.payment_jobs (action, trip_id) values ('CANCEL', new.id) on conflict do nothing;
+    insert into public.payment_jobs (action, trip_id)
+    values (case when new.cancellation_fee_cents > 0 then 'CAPTURE'::public.payment_job_action
+                 else 'CANCEL'::public.payment_job_action end, new.id)
+    on conflict do nothing;
   end if;
   return new;
 end $$;
@@ -152,6 +155,8 @@ language sql stable security definer set search_path = public as $$
     'job_id', j.id, 'action', j.action, 'trip_id', j.trip_id, 'credit_id', j.credit_id,
     'trip_status', t.status, 'payment_status', t.payment_status, 'payment_intent_id', t.payment_intent_id,
     'fare_cents', t.fare_cents, 'driver_payout_cents', t.driver_payout_cents,
+    -- What to capture: the fare, or only the fee on a cancelled trip.
+    'capture_cents', case when t.status = 'CANCELLED' then t.cancellation_fee_cents else t.fare_cents end,
     'customer_id', rp.stripe_customer_id, 'payment_method_id', rp.default_payment_method_id,
     'driver_account_id', coalesce(dp.stripe_account_id, cdp.stripe_account_id),
     'credit_amount_cents', c.amount_cents, 'credit_status', c.status, 'credit_reason', c.reason
@@ -198,7 +203,8 @@ begin
   update public.trips set payment_status = 'FAILED' where id = t.id;
   if t.status in ('ACCEPTED', 'ARRIVED_AT_PICKUP') then
     update public.trips
-       set status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'PAYMENT_FAILED: ' || coalesce(p_reason, 'unknown')
+       set status = 'CANCELLED', cancelled_at = now(), cancel_kind = 'PAYMENT_FAILED',
+           cancel_reason = 'PAYMENT_FAILED: ' || coalesce(p_reason, 'unknown')
      where id = t.id;
     update public.ride_requests set status = 'CANCELLED' where id = t.request_id;
     perform public._close_trip(t.id);

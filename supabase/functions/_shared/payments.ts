@@ -14,6 +14,8 @@ export interface JobContext {
   payment_intent_id: string | null;
   fare_cents: number | null;
   driver_payout_cents: number | null;
+  /** Amount to capture: the fare, or only the fee when the trip was cancelled with a fee. */
+  capture_cents: number | null;
   customer_id: string | null;
   payment_method_id: string | null;
   driver_account_id: string | null;
@@ -95,7 +97,7 @@ async function authorize(ctx: JobContext, stripe: StripePort, db: DbPort): Promi
         confirm: true,
         capture_method: 'manual',
         transfer_data: { destination: ctx.driver_account_id },
-        description: 'Naptown Rydz trip',
+        description: 'Trip fare',
         metadata: { trip_id: ctx.trip_id },
       },
       `trip:${ctx.trip_id}:authorize`,
@@ -126,14 +128,15 @@ async function authorize(ctx: JobContext, stripe: StripePort, db: DbPort): Promi
 async function capture(ctx: JobContext, stripe: StripePort, db: DbPort): Promise<Outcome> {
   if (ctx.payment_status === 'CAPTURED') return ok('already captured');
   if (!ctx.payment_intent_id) return retry('NO_PAYMENT_INTENT_YET');
-  if (ctx.fare_cents == null || ctx.driver_payout_cents == null) return retry('TRIP_NOT_SETTLED');
+  if (ctx.capture_cents == null || ctx.driver_payout_cents == null) return retry('TRIP_NOT_SETTLED');
 
-  // Destination charge: the driver receives fare - application fee = their payout.
-  const applicationFee = ctx.fare_cents - ctx.driver_payout_cents;
+  // Destination charge: the driver receives the captured amount - application fee = their
+  // payout. Capturing less than the hold (a cancellation fee) releases the remainder.
+  const applicationFee = ctx.capture_cents - ctx.driver_payout_cents;
   try {
     const pi = await stripe.capturePaymentIntent(
       ctx.payment_intent_id,
-      { amount_to_capture: ctx.fare_cents, application_fee_amount: applicationFee },
+      { amount_to_capture: ctx.capture_cents, application_fee_amount: applicationFee },
       `trip:${ctx.trip_id}:capture`,
     );
     if (pi.status !== 'succeeded') return retry(`capture status ${pi.status}`);
@@ -178,7 +181,7 @@ async function payCredit(ctx: JobContext, stripe: StripePort, db: DbPort): Promi
         amount: ctx.credit_amount_cents,
         currency: 'usd',
         destination: ctx.driver_account_id,
-        description: ctx.credit_reason ?? 'Naptown Rydz driver credit',
+        description: ctx.credit_reason ?? 'Driver credit',
         metadata: { credit_id: ctx.credit_id },
       },
       `credit:${ctx.credit_id}`,

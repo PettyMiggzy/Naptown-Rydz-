@@ -40,7 +40,7 @@ function fakeDb(returns: Record<string, unknown> = {}) {
 
 const base: JobContext = {
   job_id: 1, action: 'AUTHORIZE', trip_id: 't1', credit_id: null, trip_status: 'ACCEPTED',
-  payment_status: 'NONE', payment_intent_id: null, fare_cents: 1500, driver_payout_cents: null,
+  payment_status: 'NONE', payment_intent_id: null, fare_cents: 1500, driver_payout_cents: null, capture_cents: 1500,
   customer_id: 'cus_1', payment_method_id: 'pm_1', driver_account_id: 'acct_1',
   credit_amount_cents: null, credit_status: null, credit_reason: null,
 };
@@ -119,6 +119,14 @@ Deno.test('capture: application fee = fare - driver payout', async () => {
   assert((await processJob(capCtx, s.port, d.db)).ok);
   assertEquals(s.calls[0].args, ['pi_9', { amount_to_capture: 1500, application_fee_amount: 373 }, 'trip:t1:capture']);
   assertEquals((d.calls[0].args[0] as Record<string, unknown>).p_status, 'CAPTURED');
+});
+
+Deno.test('capture: a cancelled trip captures only the fee (rest of the hold released)', async () => {
+  const s = fakeStripe();
+  const d = fakeDb();
+  const c = ctx({ ...capCtx, trip_status: 'CANCELLED', capture_cents: 300, driver_payout_cents: 261 });
+  assert((await processJob(c, s.port, d.db)).ok);
+  assertEquals(s.calls[0].args, ['pi_9', { amount_to_capture: 300, application_fee_amount: 39 }, 'trip:t1:capture']);
 });
 
 Deno.test('capture: error but Stripe shows it succeeded -> recorded, not retried', async () => {

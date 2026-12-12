@@ -557,7 +557,9 @@ end $$;
 --   * Offline ("browse mode"): the app may pass the phone's position. It is used only to sort
 --     and label the board and never unlocks Accept, so spoofing it gains nothing. Browsing
 --     offline keeps repositioning drives out of Period 1 (confirm with counsel).
--- Pickup coordinates are rounded to ~100 m until a ride is accepted.
+-- Riders' privacy: the board shows only the neighborhood (rider-entered area name and pickup
+-- rounded to ~1 km). The street address and exact pin are released only to the accepting
+-- driver (ride_requests RLS + get_waybill).
 create function public.ride_board(p_lat double precision default null, p_lng double precision default null)
 returns table (
   request_id uuid, pickup_area text, dropoff_area text,
@@ -595,11 +597,12 @@ begin
       from public.ride_requests r
      where r.status = 'OPEN' and r.expires_at > now() and r.rider_id <> v_uid
        and r.market_id = v_market
+       and not exists (select 1 from public.trips tr where tr.request_id = r.id and tr.driver_id = v_uid)
        and st_dwithin(r.pickup, v_loc, c.browse_radius_miles * 1609.344)
   )
   select b.id, b.pickup_area, b.dropoff_area,
-         round(st_y(b.pickup::geometry)::numeric, 3)::double precision,
-         round(st_x(b.pickup::geometry)::numeric, 3)::double precision,
+         round(st_y(b.pickup::geometry)::numeric, 2)::double precision,
+         round(st_x(b.pickup::geometry)::numeric, 2)::double precision,
          b.est_miles, b.est_minutes, b.bid_cents,
          round(b.pick_mi, 1),
          (public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::integer,
@@ -645,6 +648,10 @@ begin
     perform public._fail('OUTSIDE_ACCEPT_RADIUS', round((v_pickup_m / 1609.344)::numeric, 1)::text);
   end if;
 
+  -- A driver who backed out of this request (or was auto-cancelled) can't grab it again.
+  if exists (select 1 from public.trips where request_id = p_request_id and driver_id = v_uid) then
+    perform public._fail('REQUEST_UNAVAILABLE');
+  end if;
   update public.ride_requests
      set status = 'ACCEPTED'
    where id = p_request_id and status = 'OPEN' and expires_at > now() and rider_id <> v_uid
@@ -652,9 +659,9 @@ begin
   if not found then perform public._fail('REQUEST_UNAVAILABLE'); end if;
 
   insert into public.trips (request_id, market_id, rider_id, driver_id, vehicle_id, session_id, fare_cents,
-                            platform_profit_cents, processing_fee_cents)
+                            platform_profit_cents, processing_fee_cents, accept_pickup_m)
   values (r.id, r.market_id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents,
-          c.platform_profit_cents, public.processing_fee_cents(r.bid_cents))
+          c.platform_profit_cents, public.processing_fee_cents(r.bid_cents), v_pickup_m)
   returning id into v_trip;
 
   insert into public.trip_secrets (trip_id, pickup_pin)
@@ -698,11 +705,16 @@ begin
 
   update public.trips
      set period2_miles = v_p2, period3_miles = v_p3, insurance_fee_cents = v_fee,
-         driver_payout_cents = case when t.status = 'COMPLETED'
-                                    then greatest(0, t.fare_cents - t.processing_fee_cents - v_fee - t.platform_profit_cents)
-                                    else 0 end,
+         driver_payout_cents = case
+           when t.status = 'COMPLETED'
+             then greatest(0, t.fare_cents - t.processing_fee_cents - v_fee - t.platform_profit_cents)
+           -- Cancellation / no-show fees go to the driver, less card processing.
+           when t.cancellation_fee_cents > 0
+             then greatest(0, t.cancellation_fee_cents - public.processing_fee_cents(t.cancellation_fee_cents))
+           else 0 end,
          payment_status = case
-           when t.payment_status = 'AUTHORIZED' and t.status = 'COMPLETED' then 'CAPTURE_PENDING'::public.payment_status
+           when t.payment_status = 'AUTHORIZED' and (t.status = 'COMPLETED' or t.cancellation_fee_cents > 0)
+             then 'CAPTURE_PENDING'::public.payment_status
            when t.payment_status = 'AUTHORIZED' then 'CANCELED'::public.payment_status
            else t.payment_status end
    where id = t.id;
@@ -725,6 +737,20 @@ begin
         jsonb_build_object('label', 'Card processing', 'cents', t.processing_fee_cents),
         jsonb_build_object('label', 'Booking fee', 'cents', t.platform_profit_cents)
       )
+    ));
+  end if;
+
+  if t.status = 'CANCELLED' and t.cancellation_fee_cents > 0 then
+    select * into r from public.ride_requests where id = t.request_id;
+    insert into public.receipts (trip_id, rider_id, driver_id, total_cents, line_items)
+    values (t.id, t.rider_id, t.driver_id, t.cancellation_fee_cents, jsonb_build_object(
+      'pickup_address', r.pickup_address,
+      'cancelled_at', t.cancelled_at,
+      'cancel_kind', t.cancel_kind,
+      'items', jsonb_build_array(
+        jsonb_build_object('label', case t.cancel_kind when 'RIDER_NO_SHOW' then 'No-show fee (paid to your driver)'
+                                     else 'Late cancellation fee (paid to your driver)' end,
+                           'cents', t.cancellation_fee_cents))
     ));
   end if;
 
@@ -782,32 +808,214 @@ begin
   return jsonb_build_object('ok', true, 'status', p_to);
 end $$;
 
-create function public.cancel_trip(p_trip_id uuid, p_reason text default null) returns void
+-- ---------------------------------------------------------------------------------------------
+-- Cancellations, ghost-driver protection and no-shows
+--   rider, within rider_free_cancel_seconds of accept          -> RIDER_FREE
+--   rider, driver not heading to pickup (ghost)                -> GHOST_DRIVER, free
+--   rider, otherwise                                           -> RIDER_LATE, rider_late_cancel_fee_cents
+--   driver                                                     -> DRIVER, free, request re-posted
+--   driver at pickup after no_show_wait_seconds (report_no_show) -> RIDER_NO_SHOW, no_show_fee_cents
+--   cron, driver not heading to pickup for ghost_auto_cancel_seconds -> GHOST_AUTO, free, re-posted
+-- Fees are charged only against an existing card hold and paid to the driver.
+-- ---------------------------------------------------------------------------------------------
+
+-- Is the driver heading to the pickup? Compares the driver's distance now with their distance
+-- p_window ago (or at accept): they must have closed ghost_min_progress_m, or be within the
+-- arrival radius. A stale position (app killed, GPS off) counts as not approaching.
+create function public._driver_progress(p_trip uuid, p_window interval default null) returns jsonb
+language plpgsql stable security definer set search_path = public, extensions as $$
+declare
+  t public.trips;
+  c public.platform_config;
+  v_pickup geography;
+  v_now_m double precision;
+  v_ref_m double precision;
+  v_window interval;
+begin
+  select * into t from public.trips where id = p_trip;
+  c := public._cfg(t.market_id);
+  v_window := coalesce(p_window, make_interval(secs => c.ghost_check_after_seconds));
+  if t.status <> 'ACCEPTED' then
+    return jsonb_build_object('checkable', false, 'approaching', true);
+  end if;
+  if now() - t.accepted_at < v_window then
+    return jsonb_build_object('checkable', false, 'approaching', true,
+                              'seconds_until_check', ceil(extract(epoch from t.accepted_at + v_window - now())));
+  end if;
+  select pickup into v_pickup from public.ride_requests where id = t.request_id;
+  select st_distance(dl.location, v_pickup, false) into v_now_m
+    from public.driver_locations dl
+   where dl.driver_id = t.driver_id and dl.updated_at > now() - interval '2 minutes';
+  select st_distance(b.location, v_pickup, false) into v_ref_m
+    from public.gps_breadcrumbs b
+   where b.trip_id = t.id and b.recorded_at <= now() - v_window and coalesce(b.accuracy_m, 0) <= 50
+   order by b.recorded_at desc limit 1;
+  v_ref_m := coalesce(v_ref_m, t.accept_pickup_m);
+  return jsonb_build_object(
+    'checkable', true,
+    'approaching', v_now_m is not null
+                   and (v_now_m <= c.arrival_radius_m or v_now_m <= v_ref_m - c.ghost_min_progress_m),
+    'location_fresh', v_now_m is not null,
+    'meters_to_pickup', round(v_now_m),
+    'meters_closed', round(v_ref_m - v_now_m));
+end $$;
+
+-- Shared by every cancellation path. Locks are the caller's job.
+create function public._cancel_trip(t public.trips, p_by uuid, p_kind text, p_fee integer, p_reason text,
+                                    p_repost boolean)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_fee integer := case when t.payment_status = 'AUTHORIZED' then greatest(0, coalesce(p_fee, 0)) else 0 end;
+begin
+  update public.trips
+     set status = 'CANCELLED', cancelled_at = now(), cancelled_by = p_by, cancel_kind = p_kind,
+         cancel_reason = left(p_reason, 500), cancellation_fee_cents = v_fee
+   where id = t.id;
+  perform public._close_trip(t.id);
+
+  if p_kind in ('DRIVER', 'GHOST_DRIVER', 'GHOST_AUTO') then
+    update public.driver_profiles
+       set driver_cancel_count = driver_cancel_count + (p_kind = 'DRIVER')::int,
+           ghost_cancel_count = ghost_cancel_count + (p_kind <> 'DRIVER')::int
+     where user_id = t.driver_id;
+  end if;
+
+  if p_repost then
+    -- Back on the board for other drivers, with at least a few minutes left.
+    update public.ride_requests
+       set status = 'OPEN', expires_at = greatest(expires_at, now() + interval '5 minutes')
+     where id = t.request_id;
+    perform public._notify_board(t.request_id, 'OPEN');
+  else
+    update public.ride_requests set status = 'CANCELLED' where id = t.request_id;
+  end if;
+end $$;
+
+-- For the rider's trip screen: can I cancel for free right now, and if not, what would it cost?
+create function public.trip_progress(p_trip_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_uid uuid := public._uid();
+  t public.trips;
+  c public.platform_config;
+  p jsonb;
+  v_free boolean;
+  v_reason text;
+begin
+  select * into t from public.trips where id = p_trip_id;
+  if not found or v_uid not in (t.rider_id, t.driver_id) then perform public._fail('TRIP_NOT_FOUND'); end if;
+  c := public._cfg(t.market_id);
+  p := public._driver_progress(t.id);
+  if t.status = 'ACCEPTED' and now() - t.accepted_at < make_interval(secs => c.rider_free_cancel_seconds) then
+    v_free := true; v_reason := 'GRACE_PERIOD';
+  elsif t.status = 'ACCEPTED' and not (p ->> 'approaching')::boolean then
+    v_free := true; v_reason := 'DRIVER_NOT_APPROACHING';
+  else
+    v_free := c.rider_late_cancel_fee_cents = 0 or t.payment_status <> 'AUTHORIZED';
+    v_reason := case when v_free then 'NO_FEE' else 'LATE_CANCEL_FEE' end;
+  end if;
+  return p || jsonb_build_object(
+    'status', t.status,
+    'rider_free_cancel', v_free,
+    'free_cancel_reason', v_reason,
+    'rider_cancel_fee_cents', case when v_free then 0 else c.rider_late_cancel_fee_cents end,
+    'no_show_fee_available_at', case when t.status = 'ARRIVED_AT_PICKUP'
+                                     then t.arrived_at + make_interval(secs => c.no_show_wait_seconds) end);
+end $$;
+
+create function public.cancel_trip(p_trip_id uuid, p_reason text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := public._uid();
   t public.trips;
+  c public.platform_config;
+  v_kind text;
+  v_fee integer := 0;
 begin
   select * into t from public.trips where id = p_trip_id for update;
   if not found or v_uid not in (t.rider_id, t.driver_id) then perform public._fail('TRIP_NOT_FOUND'); end if;
   if t.status not in ('ACCEPTED', 'ARRIVED_AT_PICKUP') then
     perform public._fail('INVALID_TRANSITION', t.status::text || '->CANCELLED');
   end if;
-
-  update public.trips
-     set status = 'CANCELLED', cancelled_at = now(), cancelled_by = v_uid, cancel_reason = left(p_reason, 500)
-   where id = t.id;
-  perform public._close_trip(t.id);
+  c := public._cfg(t.market_id);
 
   if v_uid = t.driver_id then
-    -- Driver backed out: put the request back on the board if it hasn't expired.
-    update public.ride_requests set status = case when expires_at > now() then 'OPEN'::public.ride_request_status
-                                                  else 'EXPIRED'::public.ride_request_status end
-     where id = t.request_id;
-    perform public._notify_board(t.request_id, 'OPEN');
+    v_kind := 'DRIVER';
+  elsif t.status = 'ACCEPTED' and now() - t.accepted_at < make_interval(secs => c.rider_free_cancel_seconds) then
+    v_kind := 'RIDER_FREE';
+  elsif t.status = 'ACCEPTED' and not (public._driver_progress(t.id) ->> 'approaching')::boolean then
+    v_kind := 'GHOST_DRIVER';
   else
-    update public.ride_requests set status = 'CANCELLED' where id = t.request_id;
+    v_kind := 'RIDER_LATE';
+    v_fee := c.rider_late_cancel_fee_cents;
   end if;
+
+  perform public._cancel_trip(t, v_uid, v_kind, v_fee, p_reason, v_kind = 'DRIVER');
+  select * into t from public.trips where id = t.id;
+  return jsonb_build_object('cancel_kind', v_kind, 'fee_cents', t.cancellation_fee_cents);
+end $$;
+
+-- Driver waited at the pickup and the rider never came out.
+create function public.report_no_show(p_trip_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_uid uuid := public._uid();
+  t public.trips;
+  c public.platform_config;
+  v_dist double precision;
+begin
+  select * into t from public.trips where id = p_trip_id for update;
+  if not found or t.driver_id <> v_uid then perform public._fail('TRIP_NOT_FOUND'); end if;
+  if t.status <> 'ARRIVED_AT_PICKUP' then perform public._fail('INVALID_TRANSITION', t.status::text || '->NO_SHOW'); end if;
+  c := public._cfg(t.market_id);
+  if now() - t.arrived_at < make_interval(secs => c.no_show_wait_seconds) then
+    perform public._fail('NO_SHOW_TOO_EARLY',
+                         ceil(extract(epoch from t.arrived_at + make_interval(secs => c.no_show_wait_seconds) - now()))::text);
+  end if;
+  -- Must still be waiting at the pickup, not driving off after tapping "arrived".
+  select st_distance(dl.location, r.pickup, false) into v_dist
+    from public.driver_locations dl, public.ride_requests r
+   where dl.driver_id = v_uid and r.id = t.request_id and dl.updated_at > now() - interval '2 minutes';
+  if v_dist is null or v_dist > c.arrival_radius_m then perform public._fail('NOT_AT_PICKUP'); end if;
+
+  perform public._cancel_trip(t, v_uid, 'RIDER_NO_SHOW', c.no_show_fee_cents, 'Rider did not show', false);
+  select * into t from public.trips where id = t.id;
+  return jsonb_build_object('cancel_kind', 'RIDER_NO_SHOW', 'fee_cents', t.cancellation_fee_cents);
+end $$;
+
+-- For pg_cron (every minute): cancel trips whose driver hasn't headed to the pickup for
+-- ghost_auto_cancel_seconds, free for the rider, and put the request back on the board.
+create function public.cancel_ghost_trips() returns integer
+language plpgsql security definer set search_path = public as $$
+declare t public.trips; n integer := 0;
+begin
+  for t in
+    select tr.* from public.trips tr
+     where tr.status = 'ACCEPTED'
+       and now() - tr.accepted_at >= make_interval(secs => (public._cfg(tr.market_id)).ghost_auto_cancel_seconds)
+     for update skip locked
+  loop
+    if not (public._driver_progress(t.id, make_interval(secs => (public._cfg(t.market_id)).ghost_auto_cancel_seconds))
+            ->> 'approaching')::boolean then
+      perform public._cancel_trip(t, null, 'GHOST_AUTO', 0, 'Driver did not head to pickup', true);
+      n := n + 1;
+    end if;
+  end loop;
+  return n;
+end $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- Dashcam registration
+-- ---------------------------------------------------------------------------------------------
+
+create function public.register_dashcam(p_vehicle_id uuid, p_model text, p_records_audio boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.vehicles
+     set dashcam_model = nullif(trim(p_model), ''), dashcam_records_audio = coalesce(p_records_audio, false),
+         dashcam_registered_at = case when nullif(trim(p_model), '') is null then null else now() end
+   where id = p_vehicle_id and driver_id = public._uid();
+  if not found then perform public._fail('VEHICLE_NOT_FOUND'); end if;
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -825,6 +1033,9 @@ begin
     'driver', jsonb_build_object('first_name', dp_p.first_name, 'photo_url', d.photo_url, 'rating', d.rating_avg),
     'vehicle', jsonb_build_object('make', v.make, 'model', v.model, 'year', v.year, 'color', v.color,
                                   'plate', v.plate, 'plate_state', v.plate_state),
+    -- Riders are told up front when the car records, and whether audio is included.
+    'dashcam', case when v.dashcam_registered_at is not null
+                    then jsonb_build_object('model', v.dashcam_model, 'records_audio', v.dashcam_records_audio) end,
     'rider', jsonb_build_object('first_name', rp.first_name, 'rating', rp.rider_rating_avg)
   ) into v
   from public.trips t

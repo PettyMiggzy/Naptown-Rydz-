@@ -119,7 +119,7 @@ select set_config('request.jwt.claim.sub', :'d1', false);
 select tests.ok((select count(*) from ride_requests) = 0, 'drivers cannot read raw requests');
 select tests.ok((select count(*) from ride_board()) = 1, 'request on board');
 select tests.ok((select pickup_miles = 1.0 from ride_board()), 'live position ignores inaccurate/stale fixes');
-select tests.ok((select approx_pickup_lat = 39.778 and can_accept and miles_to_unlock = 0
+select tests.ok((select approx_pickup_lat = 39.78 and can_accept and miles_to_unlock = 0
                      and est_driver_net_cents = 1500 - (44 + 30) - 300 - ceil((2.5 + 1.0400) * 28)
                    from ride_board()), 'pickup approximate; nearby ride unlocked; net of all fees');
 
@@ -247,8 +247,12 @@ select set_config('request.jwt.claim.sub', :'rider', false);
 select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1581,'Dropoff Ave','Fall Creek',2.5,12,1200) as req2 \gset
 select set_config('request.jwt.claim.sub', :'d2', false);
 select accept_ride_request(:'req2') as trip2 \gset
-select cancel_trip(:'trip2', 'Flat tire');
-select tests.ok((select count(*) from ride_board()) = 1, 'driver cancel reopens request');
+select tests.ok(cancel_trip(:'trip2', 'Flat tire') ->> 'cancel_kind' = 'DRIVER', 'driver cancel is free');
+select tests.ok((select count(*) from ride_board()) = 0, 'the driver who backed out no longer sees it');
+select tests.expect_error(format('select accept_ride_request(%L)', :'req2'), 'REQUEST_UNAVAILABLE');
+select set_config('request.jwt.claim.sub', :'rider', false);
+select tests.ok((select status = 'OPEN' from ride_requests where id = :'req2'), 'driver cancel reopens request');
+select set_config('request.jwt.claim.sub', :'d2', false);
 select tests.ok((select count(*) from tnc_period_ledger where trip_id = :'trip2' and period = 2) = 1, 'cancelled trip still logs P2');
 reset role;
 

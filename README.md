@@ -75,6 +75,27 @@ app.config.ts           Expo config incl. background location permissions
   location and that market's Checkr package. `checkr-webhook` records the result. A `consider` result
   always goes to a human. Optional credit-back: after N completed rides (default 10) a
   `driver_credits` row is created, to be paid as a Stripe transfer.
+- **Fair-play rules** (each is a `platform_config` knob, overridable per state):
+  - *No acceptance-rate penalties.* There is no acceptance rate anywhere; drivers browse and
+    take only rides that pay. Reliability (driver cancels, ghost cancels) is tracked for
+    human review only.
+  - *Ghost-driver protection.* Two minutes after accepting, the driver must be 150 m closer
+    to the pickup than when they accepted (or inside the arrival radius), judged from the
+    server's own GPS breadcrumbs. If not, the rider's Cancel is free (`trip_progress()` tells
+    the screen). `cancel_ghost_trips()` (pg_cron, every minute) auto-cancels after 5 minutes,
+    charges nothing and re-posts the ride to other drivers. The driver who ghosted can't
+    re-accept it.
+  - *Cancellation and no-show fees go to the driver*, less card processing; the platform keeps
+    none. Riders cancel free within 2 minutes (`rider_late_cancel_fee_cents` is $0 until you
+    set it); a driver who waited 5 minutes at the pickup can `report_no_show()` for $5. Fees
+    are only charged against an existing card hold, and the worker captures just the fee.
+  - *Neighborhood-only board.* The bid board shows the rider's area name and a pickup rounded
+    to ~1 km; the street address and exact pin appear only after Accept (RLS).
+  - *Dashcam badge.* Drivers register a dashcam (`register_dashcam`) and say whether it
+    records audio; riders see this on the waybill before the ride. Check state recording
+    consent laws before enabling audio.
+  - *Human-set prices only.* Bids are typed by riders; the server enforces a floor and never
+    adjusts a price by who is asking.
 - **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a
   `driver_subscription_required` switch exist for a later monthly membership.
 
@@ -161,6 +182,7 @@ select cron.schedule('payment-worker', '* * * * *', $$
       (select decrypted_secret from vault.decrypted_secrets where name = 'payment_worker_secret')));
 $$);
 select cron.schedule('close-stale-sessions', '*/5 * * * *', $$ select public.close_stale_sessions(); $$);
+select cron.schedule('cancel-ghost-trips', '* * * * *', $$ select public.cancel_ghost_trips(); $$);
 ```
 
 Optional, for lower latency: add a Database Webhook on `payment_jobs` INSERT that calls the
@@ -191,6 +213,10 @@ supabase db push
 
 
 ## Not built yet
+
+- Schedule `cancel_ghost_trips()` every minute with pg_cron (see "Setting up Stripe").
+- Random live selfie checks before going online (needs a face-match vendor, e.g. Stripe
+  Identity), masked calling and expiring numbers (Twilio), dashcam upload/dispute log.
 
 - Edge Functions: Google Directions quote, Billing (monthly membership) webhooks, Stripe Identity.
 - Cancellation fees and tips (the payment flow supports adding them later).

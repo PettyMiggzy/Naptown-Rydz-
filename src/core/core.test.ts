@@ -102,3 +102,26 @@ describe('mileage', () => {
     expect(milesByPeriod([p(39.76, 0, 1)])).toEqual({ 1: 0, 2: 0, 3: 0 });
   });
 });
+
+import { netLine, lockReason, sortBoard, dollars, type BoardRow } from './board';
+
+describe('bid board formatting', () => {
+  const row = (o: Partial<BoardRow>): BoardRow => ({
+    request_id: 'r', pickup_area: 'A', dropoff_area: 'B', est_miles: 2.5, est_minutes: 12, bid_cents: 1500,
+    pickup_miles: 1, est_driver_net_cents: 912, cents_per_mile: 1.9, can_accept: true, miles_to_unlock: 0, ...o,
+  });
+  it('shows net pay and $/mile', () => {
+    expect(netLine(row({}))).toBe('$9.12 net · $1.90/mi');
+    expect(dollars(5)).toBe('$0.05');
+  });
+  it('explains locked rides', () => {
+    expect(lockReason(row({}), true)).toBeNull();
+    expect(lockReason(row({ can_accept: false, miles_to_unlock: 12.34 }), true)).toBe('Get 12.3 mi closer to unlock');
+    expect(lockReason(row({ can_accept: false }), false)).toBe('Go online to accept');
+  });
+  it('lists takeable rides first, best $/mile first', () => {
+    const rows = [row({ request_id: 'far', can_accept: false, cents_per_mile: 3 }),
+                  row({ request_id: 'ok', cents_per_mile: 1.2 }), row({ request_id: 'best', cents_per_mile: 2 })];
+    expect(sortBoard(rows).map((r) => r.request_id)).toEqual(['best', 'ok', 'far']);
+  });
+});

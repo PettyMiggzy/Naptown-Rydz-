@@ -116,6 +116,9 @@ grant execute on function
   public.accept_ride_request(uuid),
   public.advance_trip(uuid, public.trip_status, text),
   public.cancel_trip(uuid, text),
+  public.trip_progress(uuid),
+  public.report_no_show(uuid),
+  public.register_dashcam(uuid, text, boolean),
   public.get_waybill(uuid),
   public.rate_trip(uuid, smallint, text),
   public.report_safety_issue(uuid, public.safety_report_kind, text, double precision, double precision)

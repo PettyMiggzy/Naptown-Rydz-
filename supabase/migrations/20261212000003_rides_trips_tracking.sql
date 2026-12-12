@@ -66,7 +66,7 @@ create table public.bids (
 
 create table public.trips (
   id uuid primary key default gen_random_uuid(),
-  request_id uuid not null unique references public.ride_requests (id),
+  request_id uuid not null references public.ride_requests (id),   -- a re-posted request can get a new trip
   market_id text not null references public.markets (id),
   rider_id uuid not null references public.profiles (id),
   driver_id uuid not null references public.driver_profiles (user_id),
@@ -87,6 +87,10 @@ create table public.trips (
   cancelled_at timestamptz,
   cancelled_by uuid references auth.users (id),
   cancel_reason text,
+  -- RIDER_FREE | RIDER_LATE | GHOST_DRIVER | GHOST_AUTO | DRIVER | RIDER_NO_SHOW | PAYMENT_FAILED
+  cancel_kind text,
+  cancellation_fee_cents integer not null default 0 check (cancellation_fee_cents >= 0),
+  accept_pickup_m double precision,                 -- driver's distance to pickup at accept
 
   period2_miles numeric(10, 3),
   period3_miles numeric(10, 3),
@@ -101,6 +105,7 @@ create unique index trips_one_active_per_driver on public.trips (driver_id)
   where status in ('ACCEPTED', 'ARRIVED_AT_PICKUP', 'IN_PROGRESS');
 create unique index trips_one_active_per_rider on public.trips (rider_id)
   where status in ('ACCEPTED', 'ARRIVED_AT_PICKUP', 'IN_PROGRESS');
+create unique index trips_one_live_per_request on public.trips (request_id) where status <> 'CANCELLED';
 create index trips_driver_idx on public.trips (driver_id, accepted_at desc);
 create index trips_rider_idx on public.trips (rider_id, accepted_at desc);
 

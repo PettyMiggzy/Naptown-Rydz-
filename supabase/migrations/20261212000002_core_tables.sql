@@ -31,6 +31,19 @@ create table public.platform_config (
   max_pickup_pin_attempts integer not null default 5,
   -- Driver must be this close to the pickup to mark ARRIVED_AT_PICKUP.
   arrival_radius_m integer not null default 800 check (arrival_radius_m > 0),
+  -- Cancellations. Riders cancel free within the grace period, or any time the driver isn't
+  -- heading to the pickup ("ghost driving"). Fees go to the driver, less card processing;
+  -- the platform keeps none of them. 0 disables a fee. PLACEHOLDER amounts.
+  rider_free_cancel_seconds integer not null default 120 check (rider_free_cancel_seconds >= 0),
+  rider_late_cancel_fee_cents integer not null default 0 check (rider_late_cancel_fee_cents >= 0),
+  no_show_wait_seconds integer not null default 300 check (no_show_wait_seconds > 0),
+  no_show_fee_cents integer not null default 500 check (no_show_fee_cents >= 0),
+  -- Ghost check: after this long, the driver must be at least ghost_min_progress_m closer to
+  -- the pickup than when they accepted (or already within arrival_radius_m).
+  ghost_check_after_seconds integer not null default 120 check (ghost_check_after_seconds > 0),
+  ghost_min_progress_m integer not null default 150 check (ghost_min_progress_m >= 0),
+  -- cancel_ghost_trips() (pg_cron) auto-cancels and re-posts trips stuck this long.
+  ghost_auto_cancel_seconds integer not null default 300 check (ghost_auto_cancel_seconds > 0),
   updated_at timestamptz not null default now()
 );
 insert into public.platform_config default values;
@@ -106,6 +119,10 @@ create table public.driver_profiles (
 
   rating_avg numeric(3, 2),
   rating_count integer not null default 0,
+  -- Reliability, for human review. There is deliberately no acceptance rate: drivers pick
+  -- the rides that work for them and are never penalized for passing.
+  driver_cancel_count integer not null default 0,
+  ghost_cancel_count integer not null default 0,
   approved_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -127,6 +144,11 @@ create table public.vehicles (
   inspection_expires_on date,
   inspection_verified boolean not null default false,
   is_active boolean not null default true,
+  -- Driver-declared dashcam: evidence against false reports. Riders are told on the waybill,
+  -- including whether it records audio (check state recording-consent rules).
+  dashcam_model text,
+  dashcam_records_audio boolean,
+  dashcam_registered_at timestamptz,
   created_at timestamptz not null default now(),
   unique (plate_state, plate)
 );
