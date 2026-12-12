@@ -1,4 +1,4 @@
--- Naptown Rydz: row-level security and privileges.
+-- row-level security and privileges.
 -- Model: app users get SELECT on their own rows and write only through RPCs (0004).
 -- The service role (Edge Functions, admin tooling, webhooks) bypasses RLS.
 
@@ -13,6 +13,7 @@ grant update (full_name, first_name, avatar_url) on public.profiles to authentic
 grant insert (driver_id, vehicle_id, kind, storage_path) on public.driver_documents to authenticated;
 
 alter table public.platform_config     enable row level security;
+alter table public.markets             enable row level security;
 alter table public.profiles            enable row level security;
 alter table public.driver_profiles     enable row level security;
 alter table public.vehicles            enable row level security;
@@ -32,6 +33,7 @@ alter table public.trip_ratings        enable row level security;
 alter table public.safety_reports      enable row level security;
 
 create policy "config readable" on public.platform_config for select to authenticated using (true);
+create policy "markets readable" on public.markets for select to authenticated using (true);
 
 create policy "own profile" on public.profiles for select to authenticated using (id = auth.uid());
 create policy "own profile update" on public.profiles for update to authenticated
@@ -94,14 +96,14 @@ create policy "reports i filed" on public.safety_reports for select to authentic
 revoke execute on all functions in schema public from public, anon, authenticated;
 
 grant execute on function
-  public.insurance_fee_cents(numeric),
-  public.min_bid_floor_cents(numeric),
-  public.suggested_bid_cents(numeric),
+  public.insurance_fee_cents(numeric, text),
+  public.min_bid_floor_cents(numeric, text),
+  public.suggested_bid_cents(numeric, text),
   public.processing_fee_cents(integer),
-  public.fare_breakdown(integer, numeric),
+  public.fare_breakdown(integer, numeric, text),
   public.has_active_subscription(uuid, public.subscription_audience),
   public.my_online_blockers(),
-  public.become_driver(),
+  public.become_driver(text),
   public.acknowledge_drug_policy(),
   public.register_vehicle(text, text, smallint, text, text, text, text, smallint),
   public.go_online(uuid),
@@ -120,6 +122,7 @@ grant execute on function
 to authenticated;
 
 grant execute on function public.get_shared_trip(uuid) to anon, authenticated;
+grant execute on function public.market_at(double precision, double precision) to anon, authenticated;
 
 -- Supabase grants EXECUTE to anon/authenticated on new functions by default; stop that so a
 -- future helper is private unless granted on purpose.

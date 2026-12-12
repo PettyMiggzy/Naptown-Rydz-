@@ -22,11 +22,11 @@ describe('pricing (driver-first)', () => {
     }
   });
   it('floor protects driver minimum, insurance and platform profit', () => {
-    // 2.5 mi: pay 450 + insurance 70 + profit 199 = 719 -> grossed up to 771
-    expect(minBidFloorCents(2.5)).toBe(771);
-    const b = fareBreakdown(771, 2.5);
+    // 2.5 mi: pay 450 + insurance 70 + profit 300 = 820 -> grossed up to 875 (875 - 25 - 30 = 820)
+    expect(minBidFloorCents(2.5)).toBe(875);
+    const b = fareBreakdown(875, 2.5);
     expect(b.driverNetCents).toBeGreaterThanOrEqual(450);
-    expect(b.platformProfitCents).toBe(199);
+    expect(b.platformProfitCents).toBe(300);
   });
   it('suggested bid sits above the floor', () => {
     for (const mi of [0.5, 2, 7, 14, 30]) expect(suggestedBidCents(mi)).toBeGreaterThan(minBidFloorCents(mi));
@@ -45,12 +45,12 @@ describe('pricing (driver-first)', () => {
   it('rejects bad miles and non-integer bids', () => {
     expect(() => minBidFloorCents(-1)).toThrow(RangeError);
     expect(() => minBidFloorCents(NaN)).toThrow(RangeError);
-    expect(isBidAcceptable(771, 2.5)).toBe(true);
-    expect(isBidAcceptable(770, 2.5)).toBe(false);
+    expect(isBidAcceptable(875, 2.5)).toBe(true);
+    expect(isBidAcceptable(874, 2.5)).toBe(false);
     expect(isBidAcceptable(800.5, 2.5)).toBe(false);
   });
   it('respects a custom config', () => {
-    expect(minBidFloorCents(0, { ...DEFAULT_PRICING, processingFeeBps: 0, processingFeeFixedCents: 0 })).toBe(450 + 199);
+    expect(minBidFloorCents(0, { ...DEFAULT_PRICING, processingFeeBps: 0, processingFeeFixedCents: 0 })).toBe(450 + 300);
   });
 });
 

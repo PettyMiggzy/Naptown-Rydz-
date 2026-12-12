@@ -1,4 +1,4 @@
--- Naptown Rydz: extensions and enum types.
+-- extensions and enum types.
 -- PostGIS lives in the `extensions` schema (Supabase convention); every function sets
 -- search_path to `public, extensions` so geography/ST_* resolve.
 

@@ -14,11 +14,14 @@ export async function ensureCheckrInvitation(driverId: string): Promise<void> {
   if (error) throw error;
   if (!d.screening_fee_paid_at || d.checkr_invitation_id) return;
 
-  const [{ data: profile }, { data: user }, { data: cfg }] = await Promise.all([
+  const [{ data: profile }, { data: user }, { data: ctx, error: ctxErr }] = await Promise.all([
     admin.from('profiles').select('full_name').eq('id', driverId).single(),
     admin.auth.admin.getUserById(driverId),
-    admin.from('platform_config').select('checkr_package').single(),
+    admin.rpc('_screening_context', { p_driver: driverId }),
   ]);
+  if (ctxErr) throw ctxErr;
+  const context = ctx as { checkr_package: string; state_code: string } | null;
+  if (!context?.state_code) throw new Error(`Driver ${driverId} has no home market`);
   const email = user?.user?.email;
   if (!email) throw new Error(`Driver ${driverId} has no email; Checkr invitations need one`);
   const [firstName, ...rest] = (profile?.full_name ?? '').trim().split(/\s+/);
@@ -27,7 +30,8 @@ export async function ensureCheckrInvitation(driverId: string): Promise<void> {
     email,
     firstName: firstName || null,
     lastName: rest.join(' ') || null,
-    packageSlug: cfg?.checkr_package ?? 'driver_pro',
+    packageSlug: context.checkr_package,
+    workState: context.state_code,
     driverId,
   });
   const { error: recErr } = await admin.rpc('_record_checkr_invitation', {

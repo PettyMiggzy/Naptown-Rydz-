@@ -1,4 +1,4 @@
--- Naptown Rydz: server-authoritative business logic.
+-- Server-authoritative business logic.
 -- Clients never write trips, sessions, breadcrumbs or the ledger directly; they call these RPCs.
 -- Functions prefixed with `_` are internal and are not executable by app users (see 0005).
 -- Errors are raised with SQLSTATE P0001 and a stable UPPER_SNAKE message the app can map.
@@ -19,8 +19,12 @@ create trigger profiles_touch before update on public.profiles
 create trigger subscriptions_touch before update on public.subscriptions
   for each row execute function public._touch_updated_at();
 
-create function public._cfg() returns public.platform_config
-language sql stable as $$ select * from public.platform_config where id $$;
+-- Effective config: platform defaults with the market's overrides applied (null = defaults).
+create function public._cfg(p_market text default null) returns public.platform_config
+language sql stable set search_path = public as $$
+  select jsonb_populate_record(c, coalesce((select m.config_overrides - 'id' from public.markets m where m.id = p_market), '{}'))
+    from public.platform_config c where c.id
+$$;
 
 create function public._fail(p_code text, p_detail text default null) returns void
 language plpgsql as $$
@@ -35,6 +39,45 @@ begin
   if v is null then perform public._fail('NOT_AUTHENTICATED'); end if;
   return v;
 end $$;
+
+-- Overrides must name real platform_config columns with castable, non-negative values.
+create function public._validate_market_overrides() returns trigger
+language plpgsql set search_path = public as $$
+declare k text; v jsonb; bad text[];
+begin
+  select array_agg(key) into bad
+    from jsonb_object_keys(new.config_overrides) key
+   where key = 'id' or key not in (select attname from pg_attribute
+                                    where attrelid = 'public.platform_config'::regclass and attnum > 0 and not attisdropped);
+  if bad is not null then perform public._fail('UNKNOWN_CONFIG_KEY', array_to_string(bad, ',')); end if;
+  perform jsonb_populate_record(null::public.platform_config, new.config_overrides);   -- type check
+  for k, v in select * from jsonb_each(new.config_overrides) loop
+    if jsonb_typeof(v) = 'number' and v::numeric < 0 then perform public._fail('NEGATIVE_CONFIG_VALUE', k); end if;
+  end loop;
+  return new;
+end $$;
+
+create trigger markets_validate_overrides before insert or update of config_overrides on public.markets
+  for each row execute function public._validate_market_overrides();
+
+-- The market containing a point (cities win over their state via priority), or null.
+create function public._market_id_at(p_point extensions.geography) returns text
+language sql stable set search_path = public, extensions as $$
+  select m.id from public.markets m
+   where m.status <> 'DISABLED' and m.boundary is not null and st_covers(m.boundary, p_point::geometry)
+   order by m.priority, (m.status = 'LIVE') desc, m.id limit 1
+$$;
+
+-- For the app's first screen and the waitlist: are we live where the user is? Callable signed out.
+create function public.market_at(p_lat double precision, p_lng double precision) returns jsonb
+language sql stable security definer set search_path = public, extensions as $$
+  select coalesce(
+    (select jsonb_build_object('market_id', m.id, 'name', m.name, 'state_code', m.state_code, 'status', m.status)
+       from public.markets m
+      where m.id = public._market_id_at(st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography)),
+    jsonb_build_object('market_id', null, 'status', 'OUTSIDE_SERVICE_AREA'))
+  where p_lat between -90 and 90 and p_lng between -180 and 180
+$$;
 
 -- Create a profile for every new auth user.
 create function public._handle_new_user() returns trigger
@@ -58,12 +101,13 @@ create trigger on_auth_user_created after insert on auth.users
 -- Pricing. Mirrors src/core/pricing.ts.
 -- ---------------------------------------------------------------------------------------------
 
-create function public.insurance_fee_cents(p_miles numeric) returns integer
+create function public.insurance_fee_cents(p_miles numeric, p_market text default null) returns integer
 language sql stable security definer set search_path = public as $$
-  select ceil(greatest(p_miles, 0) * (public._cfg()).insurance_rate_cents_per_mile - 0.000000001)::integer
+  select ceil(greatest(p_miles, 0) * (public._cfg(p_market)).insurance_rate_cents_per_mile - 0.000000001)::integer
 $$;
 
--- Card processing on a charged total, half up (e.g. 2.9% + 30c).
+-- Card processing on a charged total, half up (e.g. 2.9% + 30c). Platform-wide: Stripe's
+-- rate does not vary by state.
 create function public.processing_fee_cents(p_total_cents integer) returns integer
 language sql stable security definer set search_path = public as $$
   select (round(p_total_cents::numeric * c.processing_fee_bps / 10000) + c.processing_fee_fixed_cents)::integer
@@ -86,40 +130,42 @@ begin
   return t;
 end $$;
 
-create function public.driver_floor_pay_cents(p_miles numeric) returns integer
+create function public.driver_floor_pay_cents(p_miles numeric, p_market text default null) returns integer
 language plpgsql stable security definer set search_path = public as $$
-declare c public.platform_config := public._cfg();
+declare c public.platform_config := public._cfg(p_market);
 begin
   if p_miles is null or p_miles < 0 then perform public._fail('INVALID_MILES'); end if;
   return greatest(c.driver_min_cents, ceil(p_miles * c.driver_min_per_mile_cents - 0.000000001)::integer);
 end $$;
 
-create function public.min_bid_floor_cents(p_est_miles numeric) returns integer
+create function public.min_bid_floor_cents(p_est_miles numeric, p_market text default null) returns integer
 language sql stable security definer set search_path = public as $$
-  select public.gross_up_cents(public.driver_floor_pay_cents(p_est_miles)
-                               + public.insurance_fee_cents(p_est_miles) + (public._cfg()).platform_profit_cents)
+  select public.gross_up_cents(public.driver_floor_pay_cents(p_est_miles, p_market)
+                               + public.insurance_fee_cents(p_est_miles, p_market)
+                               + (public._cfg(p_market)).platform_profit_cents)
 $$;
 
-create function public.suggested_bid_cents(p_est_miles numeric) returns integer
+create function public.suggested_bid_cents(p_est_miles numeric, p_market text default null) returns integer
 language sql stable security definer set search_path = public as $$
   select public.gross_up_cents(
-           greatest(public.driver_floor_pay_cents(p_est_miles) + c.suggested_min_bump_cents,
+           greatest(public.driver_floor_pay_cents(p_est_miles, p_market) + c.suggested_min_bump_cents,
                     ceil(p_est_miles * c.driver_suggested_per_mile_cents - 0.000000001)::integer)
-           + public.insurance_fee_cents(p_est_miles) + c.platform_profit_cents)
-    from public.platform_config c where c.id
+           + public.insurance_fee_cents(p_est_miles, p_market) + c.platform_profit_cents)
+    from public._cfg(p_market) c
 $$;
 
 -- Where a fare goes; shown to riders ("driver keeps $X of your $Y") and drivers.
-create function public.fare_breakdown(p_fare_cents integer, p_billable_miles numeric) returns jsonb
+create function public.fare_breakdown(p_fare_cents integer, p_billable_miles numeric, p_market text default null)
+returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'fare_cents', p_fare_cents,
     'processing_fee_cents', public.processing_fee_cents(p_fare_cents),
-    'insurance_fee_cents', public.insurance_fee_cents(p_billable_miles),
+    'insurance_fee_cents', public.insurance_fee_cents(p_billable_miles, p_market),
     'platform_profit_cents', c.platform_profit_cents,
     'driver_net_cents', greatest(0, p_fare_cents - public.processing_fee_cents(p_fare_cents)
-                                     - public.insurance_fee_cents(p_billable_miles) - c.platform_profit_cents))
-    from public.platform_config c where c.id
+                                     - public.insurance_fee_cents(p_billable_miles, p_market) - c.platform_profit_cents))
+    from public._cfg(p_market) c
 $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -130,7 +176,7 @@ $$;
 create function public._approval_issues(d public.driver_profiles) returns text[]
 language plpgsql stable set search_path = public as $$
 declare
-  c public.platform_config := public._cfg();
+  c public.platform_config := public._cfg(d.home_market_id);   -- rules of the driver's market
   issues text[] := '{}';
 begin
   if not d.license_verified then issues := array_append(issues, 'LICENSE_NOT_VERIFIED'); end if;
@@ -207,7 +253,10 @@ begin
   if not found then return array['NOT_A_DRIVER']; end if;
   issues := public._approval_issues(d);
   if d.status <> 'APPROVED' then issues := array['DRIVER_' || d.status::text] || issues; end if;
-  if (public._cfg()).driver_subscription_required
+  if not exists (select 1 from public.markets m where m.id = d.home_market_id and m.status = 'LIVE') then
+    issues := array_append(issues, 'MARKET_NOT_LIVE');
+  end if;
+  if (public._cfg(d.home_market_id)).driver_subscription_required
      and not public.has_active_subscription(p_driver, 'DRIVER') then
     issues := array_append(issues, 'SUBSCRIPTION_REQUIRED');
   end if;
@@ -219,11 +268,17 @@ language sql stable security definer set search_path = public as $$
   select public._online_blockers(public._uid())
 $$;
 
-create function public.become_driver() returns void
+-- Drivers in waitlist states may sign up and upload documents ahead of launch; they can't
+-- pay for screening or go online until their market is LIVE. The home market can be changed
+-- (e.g. after moving) only by support, since approval depends on that state's rules.
+create function public.become_driver(p_home_market text) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := public._uid();
 begin
-  insert into public.driver_profiles (user_id) values (v_uid) on conflict do nothing;
+  if not exists (select 1 from public.markets where id = p_home_market and status <> 'DISABLED') then
+    perform public._fail('UNKNOWN_MARKET');
+  end if;
+  insert into public.driver_profiles (user_id, home_market_id) values (v_uid, p_home_market) on conflict do nothing;
   insert into public.driver_locations (driver_id) values (v_uid) on conflict do nothing;
 end $$;
 
@@ -232,7 +287,7 @@ language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := public._uid();
 begin
   update public.driver_profiles
-     set drug_policy_acknowledged_at = now(), drug_policy_version = (public._cfg()).drug_policy_version
+     set drug_policy_acknowledged_at = now(), drug_policy_version = (public._cfg(home_market_id)).drug_policy_version
    where user_id = v_uid;
   if not found then perform public._fail('NOT_A_DRIVER'); end if;
 end $$;
@@ -300,16 +355,18 @@ $$;
 create function public._end_session(p_session uuid, p_reason text, p_ended_at timestamptz default now())
 returns void
 language plpgsql security definer set search_path = public as $$
-declare s public.driver_sessions; v_miles numeric;
+declare s public.driver_sessions; v_miles numeric; v_market text;
 begin
   select * into s from public.driver_sessions where id = p_session for update;
   if not found or s.ended_at is not null then return; end if;
+  select home_market_id into v_market from public.driver_profiles where user_id = s.driver_id;
   v_miles := public._miles(p_session, 1::smallint, null);
   update public.driver_sessions
      set ended_at = greatest(p_ended_at, s.started_at), end_reason = p_reason, period1_miles = v_miles
    where id = p_session;
-  insert into public.tnc_period_ledger (driver_id, session_id, period, started_at, ended_at, miles, insurance_fee_cents)
-  values (s.driver_id, s.id, 1, s.started_at, greatest(p_ended_at, s.started_at), v_miles, public.insurance_fee_cents(v_miles));
+  insert into public.tnc_period_ledger (market_id, driver_id, session_id, period, started_at, ended_at, miles, insurance_fee_cents)
+  values (v_market, s.driver_id, s.id, 1, s.started_at, greatest(p_ended_at, s.started_at), v_miles,
+          public.insurance_fee_cents(v_miles, v_market));
   update public.driver_locations set is_online = false, updated_at = now() where driver_id = s.driver_id;
 end $$;
 
@@ -445,9 +502,14 @@ declare
   v_pickup geography := st_setsrid(st_makepoint(p_pickup_lng, p_pickup_lat), 4326)::geography;
   v_dropoff geography := st_setsrid(st_makepoint(p_dropoff_lng, p_dropoff_lat), 4326)::geography;
   v_straight_miles numeric;
+  v_market text := public._market_id_at(v_pickup);
   v_floor integer;
   v_id uuid;
 begin
+  if v_market is null then perform public._fail('OUTSIDE_SERVICE_AREA'); end if;
+  if not exists (select 1 from public.markets where id = v_market and status = 'LIVE') then
+    perform public._fail('MARKET_NOT_LIVE', v_market);
+  end if;
   if exists (select 1 from public.trips where rider_id = v_uid and status in ('ACCEPTED', 'ARRIVED_AT_PICKUP', 'IN_PROGRESS')) then
     perform public._fail('ACTIVE_TRIP');
   end if;
@@ -464,16 +526,16 @@ begin
   end if;
   if p_est_minutes is null or p_est_minutes <= 0 then perform public._fail('INVALID_ETA'); end if;
 
-  v_floor := public.min_bid_floor_cents(p_est_miles);
+  v_floor := public.min_bid_floor_cents(p_est_miles, v_market);
   if p_bid_cents is null or p_bid_cents < v_floor then
     perform public._fail('BID_BELOW_FLOOR', v_floor::text);
   end if;
 
-  insert into public.ride_requests (rider_id, pickup, pickup_address, pickup_area, dropoff, dropoff_address, dropoff_area,
+  insert into public.ride_requests (rider_id, market_id, pickup, pickup_address, pickup_area, dropoff, dropoff_address, dropoff_area,
                                     est_miles, est_minutes, bid_cents, floor_cents, seats, rider_note, expires_at)
-  values (v_uid, v_pickup, p_pickup_address, p_pickup_area, v_dropoff, p_dropoff_address, p_dropoff_area,
+  values (v_uid, v_market, v_pickup, p_pickup_address, p_pickup_area, v_dropoff, p_dropoff_address, p_dropoff_area,
           round(p_est_miles, 2), p_est_minutes, p_bid_cents, v_floor, coalesce(p_seats, 1), p_note,
-          now() + make_interval(mins => (public._cfg()).ride_request_ttl_minutes))
+          now() + make_interval(mins => (public._cfg(v_market)).ride_request_ttl_minutes))
   returning id into v_id;
   perform public._notify_board(v_id, 'OPEN');
   return v_id;
@@ -488,8 +550,9 @@ begin
   perform public._notify_board(p_request_id, 'CANCELLED');
 end $$;
 
--- The driver's bid board. Approved drivers browse every open request in the metro (browse
--- radius) and can accept only those within the accept radius.
+-- The driver's bid board. Approved drivers browse every open request in their home market
+-- within the browse radius and can accept only those within the accept radius (both radii
+-- can be widened per market for rural states).
 --   * Online: distance is measured from the server-held GPS position.
 --   * Offline ("browse mode"): the app may pass the phone's position. It is used only to sort
 --     and label the board and never unlocks Accept, so spoofing it gains nothing. Browsing
@@ -507,7 +570,8 @@ returns table (
 language plpgsql stable security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := public._uid();
-  c public.platform_config := public._cfg();
+  v_market text := (select home_market_id from public.driver_profiles where user_id = v_uid);
+  c public.platform_config := public._cfg(v_market);
   v_loc geography;
   v_online boolean;
   v_blockers text[] := public._online_blockers(v_uid);
@@ -530,6 +594,7 @@ begin
     select r.*, (st_distance(r.pickup, v_loc, false) / 1609.344)::numeric as pick_mi
       from public.ride_requests r
      where r.status = 'OPEN' and r.expires_at > now() and r.rider_id <> v_uid
+       and r.market_id = v_market
        and st_dwithin(r.pickup, v_loc, c.browse_radius_miles * 1609.344)
   )
   select b.id, b.pickup_area, b.dropoff_area,
@@ -537,8 +602,8 @@ begin
          round(st_x(b.pickup::geometry)::numeric, 3)::double precision,
          b.est_miles, b.est_minutes, b.bid_cents,
          round(b.pick_mi, 1),
-         (public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi) ->> 'driver_net_cents')::integer,
-         round((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi) ->> 'driver_net_cents')::numeric
+         (public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::integer,
+         round((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::numeric
                / 100 / nullif(b.est_miles + b.pick_mi, 0), 2),
          v_online and cardinality(v_blockers) = 0 and b.pick_mi <= c.accept_radius_miles,
          round(greatest(0, b.pick_mi - c.accept_radius_miles), 1),
@@ -556,8 +621,11 @@ declare
   v_uid uuid := public._uid();
   s public.driver_sessions;
   r public.ride_requests;
+  v_market text := (select home_market_id from public.driver_profiles where user_id = v_uid);
+  c public.platform_config := public._cfg(v_market);
   v_trip uuid;
   v_pickup_m double precision;
+  v_req_market text;
 begin
   if cardinality(public._online_blockers(v_uid)) > 0 then perform public._fail('NOT_ELIGIBLE'); end if;
   select * into s from public.driver_sessions where driver_id = v_uid and ended_at is null;
@@ -567,11 +635,13 @@ begin
   end if;
 
   -- Accept radius is enforced here against the server-held position, not by the app.
+  select rr.market_id into v_req_market from public.ride_requests rr where rr.id = p_request_id;
+  if v_req_market is distinct from v_market then perform public._fail('REQUEST_UNAVAILABLE'); end if;
   select st_distance(dl.location, rr.pickup, false) into v_pickup_m
     from public.driver_locations dl, public.ride_requests rr
    where dl.driver_id = v_uid and rr.id = p_request_id and dl.updated_at > now() - interval '2 minutes';
   if v_pickup_m is null then perform public._fail('LOCATION_STALE'); end if;
-  if v_pickup_m > (public._cfg()).accept_radius_miles * 1609.344 then
+  if v_pickup_m > c.accept_radius_miles * 1609.344 then
     perform public._fail('OUTSIDE_ACCEPT_RADIUS', round((v_pickup_m / 1609.344)::numeric, 1)::text);
   end if;
 
@@ -581,10 +651,10 @@ begin
   returning * into r;
   if not found then perform public._fail('REQUEST_UNAVAILABLE'); end if;
 
-  insert into public.trips (request_id, rider_id, driver_id, vehicle_id, session_id, fare_cents,
+  insert into public.trips (request_id, market_id, rider_id, driver_id, vehicle_id, session_id, fare_cents,
                             platform_profit_cents, processing_fee_cents)
-  values (r.id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents,
-          (public._cfg()).platform_profit_cents, public.processing_fee_cents(r.bid_cents))
+  values (r.id, r.market_id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents,
+          c.platform_profit_cents, public.processing_fee_cents(r.bid_cents))
   returning id into v_trip;
 
   insert into public.trip_secrets (trip_id, pickup_pin)
@@ -614,14 +684,16 @@ begin
   select * into t from public.trips where id = p_trip for update;
   v_p2 := public._miles(t.session_id, 2::smallint, t.id);
   v_p3 := case when t.picked_up_at is null then 0 else public._miles(t.session_id, 3::smallint, t.id) end;
-  v_fee := public.insurance_fee_cents(v_p2 + v_p3);
+  v_fee := public.insurance_fee_cents(v_p2 + v_p3, t.market_id);
   v_end := coalesce(t.completed_at, t.cancelled_at, now());
 
-  insert into public.tnc_period_ledger (driver_id, session_id, trip_id, period, started_at, ended_at, miles, insurance_fee_cents)
-  values (t.driver_id, t.session_id, t.id, 2, t.accepted_at, coalesce(t.picked_up_at, v_end), v_p2, public.insurance_fee_cents(v_p2));
+  insert into public.tnc_period_ledger (market_id, driver_id, session_id, trip_id, period, started_at, ended_at, miles, insurance_fee_cents)
+  values (t.market_id, t.driver_id, t.session_id, t.id, 2, t.accepted_at, coalesce(t.picked_up_at, v_end), v_p2,
+          public.insurance_fee_cents(v_p2, t.market_id));
   if t.picked_up_at is not null then
-    insert into public.tnc_period_ledger (driver_id, session_id, trip_id, period, started_at, ended_at, miles, insurance_fee_cents)
-    values (t.driver_id, t.session_id, t.id, 3, t.picked_up_at, v_end, v_p3, public.insurance_fee_cents(v_p3));
+    insert into public.tnc_period_ledger (market_id, driver_id, session_id, trip_id, period, started_at, ended_at, miles, insurance_fee_cents)
+    values (t.market_id, t.driver_id, t.session_id, t.id, 3, t.picked_up_at, v_end, v_p3,
+            public.insurance_fee_cents(v_p3, t.market_id));
   end if;
 
   update public.trips
@@ -651,7 +723,7 @@ begin
                            greatest(0, t.fare_cents - t.processing_fee_cents - v_fee - t.platform_profit_cents)),
         jsonb_build_object('label', 'TNC commercial insurance (per mile)', 'cents', v_fee),
         jsonb_build_object('label', 'Card processing', 'cents', t.processing_fee_cents),
-        jsonb_build_object('label', 'Naptown Rydz booking fee', 'cents', t.platform_profit_cents)
+        jsonb_build_object('label', 'Booking fee', 'cents', t.platform_profit_cents)
       )
     ));
   end if;
@@ -669,13 +741,14 @@ returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := public._uid();
-  c public.platform_config := public._cfg();
+  c public.platform_config;
   t public.trips;
   sec public.trip_secrets;
   v_dist double precision;
 begin
   select * into t from public.trips where id = p_trip_id for update;
   if not found or t.driver_id <> v_uid then perform public._fail('TRIP_NOT_FOUND'); end if;
+  c := public._cfg(t.market_id);
 
   if t.status = 'ACCEPTED' and p_to = 'ARRIVED_AT_PICKUP' then
     select st_distance(dl.location, r.pickup, false) into v_dist
@@ -738,7 +811,7 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------------------------
--- Waybill (Indiana: shown in-app during the ride) and public trip sharing
+-- Waybill (Indiana and most TNC states: shown in-app during the ride) and public trip sharing
 -- ---------------------------------------------------------------------------------------------
 
 create function public.get_waybill(p_trip_id uuid) returns jsonb

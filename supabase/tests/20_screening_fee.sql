@@ -10,7 +10,7 @@ insert into auth.users (id, raw_user_meta_data) values (:'d3', '{"full_name":"Sa
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'d3', false);
-select become_driver();
+select become_driver('US-IN');
 select tests.ok((screening_status() ->> 'fee_cents')::int = 4500, 'fee shown');
 select tests.ok(jsonb_array_length(screening_status() -> 'prerequisites') = 5, 'all prerequisites outstanding');
 select acknowledge_drug_policy();
@@ -23,6 +23,13 @@ insert into driver_documents (driver_id, vehicle_id, kind, storage_path) values
 select tests.expect_error($$insert into driver_documents (driver_id, kind, storage_path)
   values ('00000000-0000-0000-0000-0000000000d2', 'DRIVERS_LICENSE', 'x')$$, '%row-level security%');
 select tests.ok(jsonb_array_length(screening_status() -> 'prerequisites') = 0, 'prerequisites met');
+reset role;
+set role service_role;
+select tests.ok(_screening_context(:'d3') = '{"checkr_package": "driver_pro", "state_code": "IN", "market_id": "US-IN"}'::jsonb,
+                'checkr gets the market''s package and state');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'d3', false);
 select tests.ok(not (screening_status() ->> 'paid')::boolean, 'not paid yet');
 
 -- Users cannot fake payment or a clear result

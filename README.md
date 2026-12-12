@@ -1,12 +1,14 @@
-# Naptown Rydz
+# Naptown Rydz (working name, rename pending)
 
-Name-your-price rideshare for Indiana (iOS + Android, one Expo codebase). Riders post pickup,
-destination and an offer; nearby approved drivers accept; the trip runs through an
-Indiana TNC-compliant state machine with per-period insured-mileage tracking.
+Name-your-price rideshare for the United States (iOS + Android, one Expo codebase), launching
+statewide in Indiana first. Riders post pickup, destination and an offer; nearby approved
+drivers accept; the trip runs through a TNC-compliant state machine with per-period
+insured-mileage tracking.
 
 > Not legal advice. Insurance limits, the personal-insurance requirement and statute
-> references must be confirmed with Indiana counsel and the TNC insurer before launch.
-> Everything that depends on those answers is a row in `platform_config`, not code.
+> references must be confirmed with counsel and the TNC insurer in each state before launch.
+> Everything that depends on those answers is configuration (`platform_config` and per-state
+> `markets.config_overrides`), not code.
 
 ## Layout
 
@@ -16,7 +18,7 @@ src/core/               pure TypeScript shared logic (no React Native): pricing,
                         state machine, GPS mileage. Unit-tested with Jest.
 src/lib/                Supabase client, background location task, driver online/offline
 supabase/migrations/    schema, RLS, RPCs (Postgres + PostGIS). Source of truth.
-supabase/tests/         end-to-end SQL test of the whole trip lifecycle
+supabase/tests/         end-to-end SQL tests: trip lifecycle, screening, payments, markets
 app.config.ts           Expo config incl. background location permissions
 ```
 
@@ -35,12 +37,26 @@ app.config.ts           Expo config incl. background location permissions
 - **Driver-first pricing** (`src/core/pricing.ts` ≡ SQL `min_bid_floor_cents` /
   `suggested_bid_cents` / `fare_breakdown`, cross-checked to the cent):
   - Driver floor pay = max($4.50, $1.15 × miles).
-  - Floor bid = driver floor pay + insurance + $1.99 platform profit, grossed up for card
+  - Floor bid = driver floor pay + insurance + $3.00 platform profit, grossed up for card
     processing so Stripe never eats the profit. Suggested bid uses $1.40/mile.
   - Driver payout = fare − processing − actual Period 2+3 insurance − profit.
   - The server rejects bids under the floor and estimated miles shorter than the straight line.
   - Show riders the real split ("driver keeps $X of your $Y"), not "100% to the driver".
-- **Browse metro-wide, accept nearby.** `ride_board()` lists every open ride within 35 mi;
+- **Markets: national design, state-by-state launch.** `markets` has one row per state, DC
+  and territory (Census boundaries), plus optional city rows with their own rules (lower
+  `priority` wins inside the city). Indiana is `LIVE` statewide; everything else is
+  `WAITLIST`. Ride requests must start in a live market (`OUTSIDE_SERVICE_AREA` /
+  `MARKET_NOT_LIVE`). A driver has one home market, whose rules approve them; they see and
+  accept rides only there. Drivers in waitlist states can sign up and upload documents, but
+  can't pay for screening or go online until launch. `market_at(lat, lng)` (works signed
+  out) tells the app where the user is; `join_waitlist(role, lat, lng)` collects demand.
+  Any `platform_config` value can be overridden per market in `config_overrides` (validated
+  on write), e.g. a higher insurance rate or wider rural radii. The ledger, trips and
+  requests carry `market_id` for per-state insurer and regulator reporting.
+  To launch a state: reload its boundary at full precision, set overrides and
+  `compliance_notes`, then `update markets set status = 'LIVE', launched_at = now()`.
+- **Browse widely, accept nearby.** `ride_board()` lists every open ride in the driver's
+  market within 35 mi;
   `can_accept` is true only within 5 mi, and `accept_ride_request` enforces that radius
   against the server-held GPS position. Approved drivers can browse while offline (from the
   phone's position) so repositioning doesn't run up Period 1 insurance miles, but must be
@@ -55,17 +71,18 @@ app.config.ts           Expo config incl. background location permissions
 - **Driver-paid screening.** The driver uploads documents for free, then pays a one-time
   screening fee ($45 default) through Stripe. The `stripe-webhook` function marks it paid
   (idempotently) and sends a Checkr-hosted invitation, which collects the FCRA consent, SSN and
-  DOB, so we never handle them. `checkr-webhook` records the result. A `consider` result
+  DOB, so we never handle them. The invitation uses the driver's market state as the work
+  location and that market's Checkr package. `checkr-webhook` records the result. A `consider` result
   always goes to a human. Optional credit-back: after N completed rides (default 10) a
   `driver_credits` row is created, to be paid as a Stripe transfer.
 - **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a
   `driver_subscription_required` switch exist for a later monthly membership.
 
-## Defaults (placeholders — edit `platform_config`)
+## Defaults (placeholders: edit `platform_config`, or override per state)
 
 | Setting | Default |
 |---|---|
-| Platform profit per ride | $1.99 |
+| Platform profit per ride | $3.00 |
 | Driver minimum pay | max($4.50, $1.15/mi) |
 | Suggested driver pay | $1.40/mi (at least floor + $1.50) |
 | Insurance pass-through | $0.28/mi (placeholder: use the insurer's quote) |
@@ -75,7 +92,7 @@ app.config.ts           Expo config incl. background location permissions
 | Personal insurance required | yes |
 | Driver screening fee / credit back after | $45 / 10 rides |
 
-Not in the $1.99: Stripe Connect per-account and per-payout fees, Google Maps API calls,
+Not in the $3.00: Stripe Connect per-account and per-payout fees, Google Maps API calls,
 chargebacks, and the insurer's deposit or minimum premium.
 
 ## Payments (Stripe Connect)
@@ -180,7 +197,11 @@ supabase db push
 - Live end-to-end run against Stripe test mode (needs the new account's keys).
 - Screening fee: decide whether a driver who fails the check is refunded (currently
   non-refundable, as stated on the charge), and confirm with counsel that charging applicants
-  is allowed in Indiana.
+  is allowed in Indiana (and each later state).
+- App-side pricing (`src/core/pricing.ts`) uses platform defaults for instant display;
+  screens should show the server's `min_bid_floor_cents(miles, market)` once a state has
+  overrides.
+- Waitlist notifications when a state launches (`market_waitlist.notified_at` is ready).
 - Realtime Broadcast channel authorization for live driver position (`trip:<id>`).
 - Every real screen (auth, request flow with Places, bid board list/map, trip, waybill,
   receipt). Visual assets will be generated with Scenario.

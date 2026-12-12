@@ -1,4 +1,4 @@
--- Naptown Rydz: trip payments (Stripe Connect destination charges).
+-- trip payments (Stripe Connect destination charges).
 --
 --   accept   -> AUTHORIZE job: manual-capture PaymentIntent on the rider's saved card,
 --               transfer_data.destination = driver's Express account

@@ -1,4 +1,4 @@
--- Naptown Rydz: driver sessions (Period 1), live locations, ride requests, trips (Periods 2/3),
+-- driver sessions (Period 1), live locations, ride requests, trips (Periods 2/3),
 -- GPS breadcrumbs, the TNC insurance mileage ledger, receipts, ratings and safety reports.
 
 -- One row per online stint. Period 1 = online with no accepted trip.
@@ -30,6 +30,7 @@ create index driver_locations_geo_idx on public.driver_locations using gist (loc
 create table public.ride_requests (
   id uuid primary key default gen_random_uuid(),
   rider_id uuid not null references public.profiles (id) on delete cascade,
+  market_id text not null references public.markets (id),   -- market of the pickup point
   pickup extensions.geography(Point, 4326) not null,
   pickup_address text not null,
   pickup_area text,                      -- neighborhood shown on the bid board
@@ -47,6 +48,7 @@ create table public.ride_requests (
   created_at timestamptz not null default now(),
   check (bid_cents >= floor_cents)
 );
+create index ride_requests_market_open_idx on public.ride_requests (market_id) where status = 'OPEN';
 create index ride_requests_open_pickup_idx on public.ride_requests using gist (pickup) where status = 'OPEN';
 create index ride_requests_rider_idx on public.ride_requests (rider_id, created_at desc);
 create unique index ride_requests_one_open_per_rider on public.ride_requests (rider_id) where status = 'OPEN';
@@ -65,6 +67,7 @@ create table public.bids (
 create table public.trips (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null unique references public.ride_requests (id),
+  market_id text not null references public.markets (id),
   rider_id uuid not null references public.profiles (id),
   driver_id uuid not null references public.driver_profiles (user_id),
   vehicle_id uuid not null references public.vehicles (id),
@@ -129,6 +132,7 @@ create index gps_breadcrumbs_trip_idx on public.gps_breadcrumbs (trip_id, record
 -- Insurance reporting ledger: one immutable row per closed period interval.
 create table public.tnc_period_ledger (
   id bigint generated always as identity primary key,
+  market_id text not null references public.markets (id),   -- insurers price and report per state
   driver_id uuid not null references public.driver_profiles (user_id),
   session_id uuid not null references public.driver_sessions (id),
   trip_id uuid references public.trips (id),
@@ -141,7 +145,7 @@ create table public.tnc_period_ledger (
   check ((period = 1) = (trip_id is null)),
   unique (trip_id, period)
 );
-create index tnc_period_ledger_reporting_idx on public.tnc_period_ledger (ended_at, period);
+create index tnc_period_ledger_reporting_idx on public.tnc_period_ledger (market_id, ended_at, period);
 
 create table public.receipts (
   id uuid primary key default gen_random_uuid(),

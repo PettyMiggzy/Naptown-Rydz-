@@ -1,13 +1,14 @@
--- Naptown Rydz: users, driver compliance, vehicles, pricing, subscriptions.
+-- users, driver compliance, vehicles, pricing, subscriptions.
 
--- Single-row platform configuration. Pricing and compliance knobs live here, not in code.
+-- Single-row platform defaults. Each market (state or city) can override any of these in
+-- markets.config_overrides; public._cfg(market_id) merges the two.
 create table public.platform_config (
   id boolean primary key default true check (id),
   -- Driver-first pricing. Mirrors src/core/pricing.ts.
   -- floor     = gross_up(max(driver_min, miles x driver_min_per_mile) + insurance(miles) + platform profit)
   -- suggested = gross_up(max(floor driver pay + bump, miles x suggested_per_mile) + insurance + profit)
   -- gross_up adds card processing so the platform profit is never eaten by Stripe.
-  platform_profit_cents integer not null default 199 check (platform_profit_cents >= 0),
+  platform_profit_cents integer not null default 300 check (platform_profit_cents >= 0),
   driver_min_cents integer not null default 450 check (driver_min_cents >= 0),
   driver_min_per_mile_cents integer not null default 115 check (driver_min_per_mile_cents >= 0),
   driver_suggested_per_mile_cents integer not null default 140 check (driver_suggested_per_mile_cents >= 0),
@@ -34,6 +35,32 @@ create table public.platform_config (
 );
 insert into public.platform_config default values;
 
+-- Markets: where the app operates. One row per state (and per city with its own rules, e.g.
+-- NYC), with a boundary for point-in-market checks. Launch: Indiana LIVE, every other state
+-- WAITLIST (seeded in 0008). National by design; drivers are recruited state by state.
+create type public.market_status as enum ('LIVE', 'WAITLIST', 'DISABLED');
+
+create table public.markets (
+  id text primary key,                          -- 'US-IN', or e.g. 'US-NY-NYC' for a city
+  name text not null,
+  state_code char(2) not null,
+  kind text not null default 'STATE' check (kind in ('STATE', 'CITY')),
+  priority smallint not null default 100,       -- lower wins where boundaries overlap (cities ~10)
+  status public.market_status not null default 'WAITLIST',
+  -- Planar lon/lat (how Census boundaries are defined): a geography would bow long straight
+  -- borders such as Indiana's northern line by up to ~1 km.
+  boundary extensions.geometry(MultiPolygon, 4326),
+  timezone text,
+  -- Per-market overrides of any platform_config column, e.g. {"accept_radius_miles": 12,
+  -- "insurance_rate_cents_per_mile": 31}. Keys and types are validated on write (0004).
+  config_overrides jsonb not null default '{}' check (jsonb_typeof(config_overrides) = 'object'),
+  -- Statute, insurer, coverage limits, permit numbers: documentation for ops and counsel.
+  compliance_notes jsonb not null default '{}',
+  launched_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index markets_boundary_idx on public.markets using gist (boundary);
+
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   full_name text,
@@ -49,6 +76,8 @@ create table public.profiles (
 
 create table public.driver_profiles (
   user_id uuid primary key references public.profiles (id) on delete cascade,
+  -- The market whose rules the driver is approved under; they only take rides there.
+  home_market_id text not null references public.markets (id),
   status public.driver_status not null default 'PENDING',
   status_reason text,
   photo_url text,

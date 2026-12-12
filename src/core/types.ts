@@ -25,7 +25,7 @@ export interface PricingConfig {
 }
 
 export const DEFAULT_PRICING: PricingConfig = {
-  platformProfitCents: 199,
+  platformProfitCents: 300,
   driverMinCents: 450,
   driverMinPerMileCents: 115,
   driverSuggestedPerMileCents: 140,

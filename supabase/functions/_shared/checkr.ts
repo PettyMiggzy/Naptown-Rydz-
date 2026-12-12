@@ -25,6 +25,8 @@ export async function inviteCandidate(args: {
   firstName?: string | null;
   lastName?: string | null;
   packageSlug: string;
+  /** Two-letter state of the driver's market. Checkr applies that state's reporting rules. */
+  workState: string;
   driverId: string;
 }): Promise<{ candidateId: string; invitationId: string; invitationUrl: string }> {
   const candidate = await checkr<{ id: string }>('/candidates', {
@@ -36,7 +38,7 @@ export async function inviteCandidate(args: {
   const invitation = await checkr<{ id: string; invitation_url: string }>('/invitations', {
     candidate_id: candidate.id,
     package: args.packageSlug,
-    work_locations: [{ country: 'US', state: 'IN', city: 'Indianapolis' }],
+    work_locations: [{ country: 'US', state: args.workState.toUpperCase() }],
   });
   return { candidateId: candidate.id, invitationId: invitation.id, invitationUrl: invitation.invitation_url };
 }

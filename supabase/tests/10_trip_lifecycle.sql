@@ -34,14 +34,14 @@ insert into auth.users (id, raw_user_meta_data) values
 -- ---- Driver onboarding and the compliance gate --------------------------------------------
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'d1', false);
-select become_driver();
+select become_driver('US-IN');
 select acknowledge_drug_policy();
 select register_vehicle('Toyota', 'Camry', 2021::smallint, 'Silver', 'abc 123') as v1 \gset
 select tests.ok(cardinality(my_online_blockers()) > 0, 'unverified driver is blocked');
 select tests.expect_error(format('select go_online(%L)', :'v1'), 'NOT_ELIGIBLE');
 select tests.expect_error('update driver_profiles set license_verified = true', 'permission denied%');
 select set_config('request.jwt.claim.sub', :'d2', false);
-select become_driver();
+select become_driver('US-IN');
 select acknowledge_drug_policy();
 select register_vehicle('Honda', 'Accord', 2020::smallint, 'Blue', 'XYZ789') as v2 \gset
 reset role;
@@ -102,8 +102,9 @@ select _set_rider_payment_method(:'rider2', 'pm_card_visa2', 'visa •••• 
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'rider', false);
-select tests.ok(min_bid_floor_cents(2.5) = 771, 'floor = gross_up(450 pay + 70 insurance + 199 profit)');
-select tests.ok(suggested_bid_cents(2.5) > 771, 'suggested above floor');
+select tests.ok(min_bid_floor_cents(2.5) = 875 and min_bid_floor_cents(2.5, 'US-IN') = 875,
+                'floor = gross_up(450 pay + 70 insurance + 300 profit)');
+select tests.ok(suggested_bid_cents(2.5) > 875, 'suggested above floor');
 select tests.ok((select (b ->> 'driver_net_cents')::int + (b ->> 'processing_fee_cents')::int
                       + (b ->> 'insurance_fee_cents')::int + (b ->> 'platform_profit_cents')::int = 2800
                    from fare_breakdown(2800, 14) b), 'fare breakdown sums to fare');
@@ -119,7 +120,7 @@ select tests.ok((select count(*) from ride_requests) = 0, 'drivers cannot read r
 select tests.ok((select count(*) from ride_board()) = 1, 'request on board');
 select tests.ok((select pickup_miles = 1.0 from ride_board()), 'live position ignores inaccurate/stale fixes');
 select tests.ok((select approx_pickup_lat = 39.778 and can_accept and miles_to_unlock = 0
-                     and est_driver_net_cents = 1500 - (44 + 30) - 199 - ceil((2.5 + 1.0400) * 28)
+                     and est_driver_net_cents = 1500 - (44 + 30) - 300 - ceil((2.5 + 1.0400) * 28)
                    from ride_board()), 'pickup approximate; nearby ride unlocked; net of all fees');
 
 -- A ride 20+ miles away shows on the board but can't be accepted.
@@ -192,7 +193,7 @@ select tests.ok((select abs(period3_miles - 2.072) < 0.01 and abs(period2_miles 
                 'P2/P3 miles from breadcrumbs');
 select tests.ok((select insurance_fee_cents = ceil((period2_miles + period3_miles) * 28)
                     and driver_payout_cents = fare_cents - processing_fee_cents - insurance_fee_cents - platform_profit_cents
-                    and platform_profit_cents = 199 and processing_fee_cents = 74 from trips), 'fees settled');
+                    and platform_profit_cents = 300 and processing_fee_cents = 74 from trips), 'fees settled');
 select tests.ok((select count(*) from tnc_period_ledger where trip_id = :'trip') = 2, 'ledger rows for P2 and P3');
 select tests.ok((select (line_items ->> 'trip_miles')::numeric > 2 from receipts), 'receipt issued');
 select rate_trip(:'trip', 5::smallint, 'Great');

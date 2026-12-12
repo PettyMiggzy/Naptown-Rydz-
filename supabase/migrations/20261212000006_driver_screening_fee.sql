@@ -1,8 +1,9 @@
--- Naptown Rydz: driver-paid background screening.
+-- driver-paid background screening.
 -- Flow: driver uploads license/insurance/registration (free) -> pays the screening fee via
 -- Stripe -> the stripe-webhook Edge Function marks it paid and sends the Checkr invitation ->
 -- the checkr-webhook Edge Function records the result. Optional: the fee is credited back to
--- the driver after N completed rides (paid as a separate Stripe transfer).
+-- the driver after N completed rides (paid as a separate Stripe transfer). Fee, credit and
+-- Checkr package can differ per state via markets.config_overrides.
 
 alter table public.platform_config
   add column screening_fee_cents integer not null default 4500 check (screening_fee_cents >= 0),
@@ -45,12 +46,17 @@ language plpgsql stable security definer set search_path = public as $$
 declare
   issues text[] := '{}';
   have public.document_kind[];
+  v_market text := (select home_market_id from public.driver_profiles where user_id = p_driver);
 begin
+  -- Don't take a screening fee from drivers in states we haven't launched (reports also go stale).
+  if not exists (select 1 from public.markets where id = v_market and status = 'LIVE') then
+    issues := array_append(issues, 'MARKET_NOT_LIVE');
+  end if;
   select coalesce(array_agg(distinct kind), '{}') into have
     from public.driver_documents
    where driver_id = p_driver and status <> 'REJECTED';
   if not ('DRIVERS_LICENSE' = any(have)) then issues := array_append(issues, 'UPLOAD_DRIVERS_LICENSE'); end if;
-  if (public._cfg()).require_personal_insurance and not ('PERSONAL_AUTO_INSURANCE' = any(have)) then
+  if (public._cfg(v_market)).require_personal_insurance and not ('PERSONAL_AUTO_INSURANCE' = any(have)) then
     issues := array_append(issues, 'UPLOAD_PERSONAL_AUTO_INSURANCE'); end if;
   if not ('VEHICLE_REGISTRATION' = any(have)) then issues := array_append(issues, 'UPLOAD_VEHICLE_REGISTRATION'); end if;
   if not exists (select 1 from public.vehicles where driver_id = p_driver and is_active) then
@@ -66,10 +72,11 @@ language plpgsql stable security definer set search_path = public as $$
 declare
   v_uid uuid := public._uid();
   d public.driver_profiles;
-  c public.platform_config := public._cfg();
+  c public.platform_config;
 begin
   select * into d from public.driver_profiles where user_id = v_uid;
   if not found then perform public._fail('NOT_A_DRIVER'); end if;
+  c := public._cfg(d.home_market_id);
   return jsonb_build_object(
     'fee_cents', c.screening_fee_cents,
     'credit_after_rides', c.screening_credit_after_rides,
@@ -77,6 +84,7 @@ begin
     'paid', d.screening_fee_paid_at is not null,
     'background_check_status', d.background_check_status,
     'invitation_url', d.checkr_invitation_url,
+    'market_id', d.home_market_id,
     'completed_rides', (select count(*) from public.trips where driver_id = v_uid and status = 'COMPLETED')
   );
 end $$;
@@ -127,6 +135,16 @@ begin
   return v_driver;
 end $$;
 
+-- What the Checkr invitation needs: the package for the driver's market and its state
+-- (Checkr applies state-specific reporting rules from the work location).
+create function public._screening_context(p_driver uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('checkr_package', (public._cfg(d.home_market_id)).checkr_package,
+                            'state_code', m.state_code, 'market_id', m.id)
+    from public.driver_profiles d join public.markets m on m.id = d.home_market_id
+   where d.user_id = p_driver
+$$;
+
 create function public._mark_credit_paid(p_credit uuid, p_transfer_id text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -138,11 +156,12 @@ end $$;
 create function public._screening_credit_trigger() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  c public.platform_config := public._cfg();
+  c public.platform_config;
   d public.driver_profiles;
 begin
-  if c.screening_credit_after_rides = 0 then return new; end if;
   select * into d from public.driver_profiles where user_id = new.driver_id;
+  c := public._cfg(d.home_market_id);
+  if c.screening_credit_after_rides = 0 then return new; end if;
   if d.screening_fee_paid_at is null or coalesce(d.screening_fee_cents, 0) = 0 then return new; end if;
   if (select count(*) from public.trips where driver_id = new.driver_id and status = 'COMPLETED')
      >= c.screening_credit_after_rides then
@@ -165,6 +184,7 @@ revoke execute on function
   public._mark_screening_paid(uuid, text, integer),
   public._record_checkr_invitation(uuid, text, text, text),
   public._apply_checkr_result(text, text, text),
+  public._screening_context(uuid),
   public._mark_credit_paid(uuid, text),
   public._screening_credit_trigger()
 from public, anon, authenticated;
@@ -175,6 +195,7 @@ grant execute on function
   public._mark_screening_paid(uuid, text, integer),
   public._record_checkr_invitation(uuid, text, text, text),
   public._apply_checkr_result(text, text, text),
+  public._screening_context(uuid),
   public._mark_credit_paid(uuid, text)
 to service_role;
 
