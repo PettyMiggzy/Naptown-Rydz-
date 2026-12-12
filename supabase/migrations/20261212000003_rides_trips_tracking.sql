@@ -45,6 +45,12 @@ create table public.ride_requests (
   rider_note text check (char_length(rider_note) <= 280),
   status public.ride_request_status not null default 'OPEN',
   expires_at timestamptz not null,
+  -- Rider raised an unclaimed offer (bid_cents is always the current offer).
+  original_bid_cents integer,
+  bid_raised_at timestamptz,
+  raise_count integer not null default 0,
+  -- Optional pre-tip, shown to drivers on the board and paid on completion.
+  tip_cents integer not null default 0 check (tip_cents >= 0),
   created_at timestamptz not null default now(),
   check (bid_cents >= floor_cents)
 );
@@ -90,6 +96,13 @@ create table public.trips (
   -- RIDER_FREE | RIDER_LATE | GHOST_DRIVER | GHOST_AUTO | DRIVER | RIDER_NO_SHOW | PAYMENT_FAILED
   cancel_kind text,
   cancellation_fee_cents integer not null default 0 check (cancellation_fee_cents >= 0),
+  tip_cents integer not null default 0,             -- pre-tip, copied from the request at accept
+  tip_fee_cents integer not null default 0,         -- card fees the driver bears on it (usually 0)
+  post_tip_cents integer,                           -- tip added after the ride
+  post_tip_fee_cents integer not null default 0,
+  post_tip_at timestamptz,
+  post_tip_status text check (post_tip_status in ('PENDING', 'PAID', 'FAILED')),
+  post_tip_payment_intent_id text unique,
   accept_pickup_m double precision,                 -- driver's distance to pickup at accept
 
   period2_miles numeric(10, 3),

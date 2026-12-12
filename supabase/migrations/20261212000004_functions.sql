@@ -130,6 +130,18 @@ begin
   return t;
 end $$;
 
+-- Card fees a driver bears on a tip: none by default (100% of tips go to the driver and the
+-- platform absorbs processing). A pre-tip rides on the fare's charge (percentage only); a
+-- post-ride tip is its own charge (percentage + fixed).
+create function public._tip_fee_cents(p_tip_cents integer, p_separate_charge boolean, p_market text default null)
+returns integer
+language sql stable security definer set search_path = public as $$
+  select case when p_tip_cents <= 0 or not c.tip_driver_pays_processing then 0
+              else least(p_tip_cents, round(p_tip_cents::numeric * c.processing_fee_bps / 10000)::integer
+                                      + case when p_separate_charge then c.processing_fee_fixed_cents else 0 end) end
+    from public._cfg(p_market) c
+$$;
+
 create function public.driver_floor_pay_cents(p_miles numeric, p_market text default null) returns integer
 language plpgsql stable security definer set search_path = public as $$
 declare c public.platform_config := public._cfg(p_market);
@@ -550,6 +562,85 @@ begin
   perform public._notify_board(p_request_id, 'CANCELLED');
 end $$;
 
+-- Raise the offer on a request nobody has picked up. Allowed bid_raise_after_minutes after
+-- posting (or the last raise); an expired request is revived. Re-notifies drivers.
+create function public.raise_ride_request(p_request_id uuid, p_new_bid_cents integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._uid();
+  r public.ride_requests;
+  c public.platform_config;
+  v_wait interval;
+begin
+  select * into r from public.ride_requests where id = p_request_id and rider_id = v_uid for update;
+  if not found then perform public._fail('REQUEST_NOT_OPEN'); end if;
+  c := public._cfg(r.market_id);
+  -- Expiry is lazy, so an old request may still say OPEN: judge by time, not just status.
+  if r.status not in ('OPEN', 'EXPIRED')
+     or r.expires_at <= now() - make_interval(mins => c.request_revive_window_minutes) then
+    perform public._fail('REQUEST_NOT_OPEN');
+  end if;
+  v_wait := coalesce(r.bid_raised_at, r.created_at) + make_interval(mins => c.bid_raise_after_minutes) - now();
+  if v_wait > interval '0' and r.expires_at > now() then
+    perform public._fail('RAISE_TOO_EARLY', ceil(extract(epoch from v_wait))::text);
+  end if;
+  if p_new_bid_cents is null or p_new_bid_cents < r.bid_cents + c.bid_raise_min_step_cents then
+    perform public._fail('RAISE_TOO_SMALL', (r.bid_cents + c.bid_raise_min_step_cents)::text);
+  end if;
+  if p_new_bid_cents > c.max_bid_cents then perform public._fail('BID_TOO_HIGH', c.max_bid_cents::text); end if;
+  if (r.status = 'EXPIRED' or r.expires_at <= now()) and exists (select 1 from public.ride_requests
+                                       where rider_id = v_uid and status = 'OPEN' and id <> r.id) then
+    perform public._fail('REQUEST_ALREADY_OPEN');
+  end if;
+
+  update public.ride_requests
+     set bid_cents = p_new_bid_cents, original_bid_cents = coalesce(original_bid_cents, bid_cents),
+         bid_raised_at = now(), raise_count = raise_count + 1, status = 'OPEN',
+         expires_at = now() + make_interval(mins => c.ride_request_ttl_minutes)
+   where id = r.id;
+  perform public._notify_board(r.id, 'OPEN');
+  return jsonb_build_object('bid_cents', p_new_bid_cents, 'was_cents', r.bid_cents,
+                            'expires_at', now() + make_interval(mins => c.ride_request_ttl_minutes));
+end $$;
+
+-- Pre-tip: shown to drivers on the board alongside the offer. Changeable while the request is open.
+create function public.set_request_tip(p_request_id uuid, p_tip_cents integer) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.ride_requests;
+begin
+  select * into r from public.ride_requests
+   where id = p_request_id and rider_id = public._uid() and status = 'OPEN' and expires_at > now() for update;
+  if not found then perform public._fail('REQUEST_NOT_OPEN'); end if;
+  if p_tip_cents is null or p_tip_cents < 0 or p_tip_cents > (public._cfg(r.market_id)).max_tip_cents then
+    perform public._fail('INVALID_TIP', (public._cfg(r.market_id)).max_tip_cents::text);
+  end if;
+  update public.ride_requests set tip_cents = p_tip_cents where id = r.id;
+  perform public._notify_board(r.id, 'OPEN');
+end $$;
+
+-- Tip after the ride (once). Charged to the rider's saved card by the payment worker.
+create function public.tip_trip(p_trip_id uuid, p_tip_cents integer) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  t public.trips;
+  c public.platform_config;
+begin
+  select * into t from public.trips where id = p_trip_id and rider_id = public._uid() for update;
+  if not found then perform public._fail('TRIP_NOT_FOUND'); end if;
+  if t.status <> 'COMPLETED' then perform public._fail('TRIP_NOT_COMPLETED'); end if;
+  c := public._cfg(t.market_id);
+  if t.post_tip_at is not null then perform public._fail('TIP_ALREADY_SENT'); end if;
+  if t.completed_at < now() - make_interval(days => c.tip_window_days) then perform public._fail('TIP_WINDOW_CLOSED'); end if;
+  if p_tip_cents is null or p_tip_cents < c.post_trip_tip_min_cents or p_tip_cents > c.max_tip_cents then
+    perform public._fail('INVALID_TIP', c.post_trip_tip_min_cents::text || '-' || c.max_tip_cents::text);
+  end if;
+  update public.trips
+     set post_tip_cents = p_tip_cents, post_tip_at = now(), post_tip_status = 'PENDING',
+         post_tip_fee_cents = public._tip_fee_cents(p_tip_cents, true, t.market_id)
+   where id = t.id;
+  insert into public.payment_jobs (action, trip_id) values ('TIP', t.id);
+end $$;
+
 -- The driver's bid board. Approved drivers browse every open request in their home market
 -- within the browse radius and can accept only those within the accept radius (both radii
 -- can be widened per market for rural states).
@@ -564,7 +655,7 @@ create function public.ride_board(p_lat double precision default null, p_lng dou
 returns table (
   request_id uuid, pickup_area text, dropoff_area text,
   approx_pickup_lat double precision, approx_pickup_lng double precision,
-  est_miles numeric, est_minutes integer, bid_cents integer,
+  est_miles numeric, est_minutes integer, bid_cents integer, tip_cents integer, raised_from_cents integer,
   pickup_miles numeric, est_driver_net_cents integer, cents_per_mile numeric,
   can_accept boolean, miles_to_unlock numeric,
   seats smallint, rider_rating numeric, expires_at timestamptz
@@ -603,10 +694,13 @@ begin
   select b.id, b.pickup_area, b.dropoff_area,
          round(st_y(b.pickup::geometry)::numeric, 2)::double precision,
          round(st_x(b.pickup::geometry)::numeric, 2)::double precision,
-         b.est_miles, b.est_minutes, b.bid_cents,
+         b.est_miles, b.est_minutes, b.bid_cents, b.tip_cents, b.original_bid_cents,
          round(b.pick_mi, 1),
-         (public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::integer,
-         round((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::numeric
+         -- Net includes a pre-tip: that is what the driver actually takes home.
+         ((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::integer
+            + b.tip_cents - public._tip_fee_cents(b.tip_cents, false, v_market)),
+         round(((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi, v_market) ->> 'driver_net_cents')::numeric
+                + b.tip_cents - public._tip_fee_cents(b.tip_cents, false, v_market))
                / 100 / nullif(b.est_miles + b.pick_mi, 0), 2),
          v_online and cardinality(v_blockers) = 0 and b.pick_mi <= c.accept_radius_miles,
          round(greatest(0, b.pick_mi - c.accept_radius_miles), 1),
@@ -659,9 +753,9 @@ begin
   if not found then perform public._fail('REQUEST_UNAVAILABLE'); end if;
 
   insert into public.trips (request_id, market_id, rider_id, driver_id, vehicle_id, session_id, fare_cents,
-                            platform_profit_cents, processing_fee_cents, accept_pickup_m)
+                            platform_profit_cents, processing_fee_cents, accept_pickup_m, tip_cents)
   values (r.id, r.market_id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents,
-          c.platform_profit_cents, public.processing_fee_cents(r.bid_cents), v_pickup_m)
+          c.platform_profit_cents, public.processing_fee_cents(r.bid_cents), v_pickup_m, r.tip_cents)
   returning id into v_trip;
 
   insert into public.trip_secrets (trip_id, pickup_pin)
@@ -721,8 +815,9 @@ begin
 
   if t.status = 'COMPLETED' then
     select * into r from public.ride_requests where id = t.request_id;
+    update public.trips set tip_fee_cents = public._tip_fee_cents(t.tip_cents, false, t.market_id) where id = t.id;
     insert into public.receipts (trip_id, rider_id, driver_id, total_cents, line_items)
-    values (t.id, t.rider_id, t.driver_id, t.fare_cents, jsonb_build_object(
+    values (t.id, t.rider_id, t.driver_id, t.fare_cents + t.tip_cents, jsonb_build_object(
       'pickup_address', r.pickup_address,
       'dropoff_address', r.dropoff_address,
       'picked_up_at', t.picked_up_at,
@@ -736,7 +831,9 @@ begin
         jsonb_build_object('label', 'TNC commercial insurance (per mile)', 'cents', v_fee),
         jsonb_build_object('label', 'Card processing', 'cents', t.processing_fee_cents),
         jsonb_build_object('label', 'Booking fee', 'cents', t.platform_profit_cents)
-      )
+      ) || case when t.tip_cents > 0
+                then jsonb_build_array(jsonb_build_object('label', 'Tip for your driver', 'cents', t.tip_cents))
+                else '[]'::jsonb end
     ));
   end if;
 

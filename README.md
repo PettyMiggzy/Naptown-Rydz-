@@ -94,6 +94,17 @@ app.config.ts           Expo config incl. background location permissions
   - *Dashcam badge.* Drivers register a dashcam (`register_dashcam`) and say whether it
     records audio; riders see this on the waybill before the ride. Check state recording
     consent laws before enabling audio.
+  - *Raise an unclaimed offer.* If nobody has taken a ride after 10 minutes
+    (`bid_raise_after_minutes`; the request itself expires at 15), the rider can raise it with
+    `raise_ride_request` by at least 50¢. That re-pings drivers, restarts the clock, and the
+    board shows "raised from $15.00". Raising also revives a request that expired within the
+    last hour. The floor still applies and a fat-finger cap ($500) guards typos.
+  - *Tips.* A rider can add a **pre-tip** while the request is open (`set_request_tip`); drivers
+    see it on the board and it counts in their net and $/mile. It rides on the same card
+    charge as the fare. After the ride, `tip_trip` adds a one-time **post-ride tip** (min $1,
+    within 7 days) as its own charge. Drivers keep 100% of tips by default and the platform
+    absorbs the card fee (~2.9% on a pre-tip, 2.9% + 30¢ on a post-ride tip); set
+    `tip_driver_pays_processing` to pass it to the driver instead. Cancelled trips take no tip.
   - *Human-set prices only.* Bids are typed by riders; the server enforces a floor and never
     adjusts a price by who is asking.
 - **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a

@@ -1,7 +1,7 @@
 // Payment job processing. Pure logic over two small ports (Stripe, database) so every money
 // path can be unit-tested with fakes. The payment-worker Edge Function wires in the real ones.
 
-export type JobAction = 'AUTHORIZE' | 'CAPTURE' | 'CANCEL' | 'PAY_CREDIT';
+export type JobAction = 'AUTHORIZE' | 'CAPTURE' | 'CANCEL' | 'PAY_CREDIT' | 'TIP';
 
 /** Shape returned by public._payment_job_context(). */
 export interface JobContext {
@@ -16,6 +16,10 @@ export interface JobContext {
   driver_payout_cents: number | null;
   /** Amount to capture: the fare, or only the fee when the trip was cancelled with a fee. */
   capture_cents: number | null;
+  /** Tip added after the ride: its own charge, 100% to the driver unless card fees are passed on. */
+  tip_charge_cents: number | null;
+  tip_fee_cents: number | null;
+  tip_status: string | null;
   customer_id: string | null;
   payment_method_id: string | null;
   driver_account_id: string | null;
@@ -71,6 +75,8 @@ export async function processJob(ctx: JobContext, stripe: StripePort, db: DbPort
       return cancel(ctx, stripe, db);
     case 'PAY_CREDIT':
       return payCredit(ctx, stripe, db);
+    case 'TIP':
+      return payTip(ctx, stripe, db);
   }
 }
 
@@ -170,6 +176,42 @@ async function cancel(ctx: JobContext, stripe: StripePort, db: DbPort): Promise<
     p_trip_id: ctx.trip_id, p_payment_intent_id: ctx.payment_intent_id, p_status: 'CANCELED',
   });
   return ok();
+}
+
+async function payTip(ctx: JobContext, stripe: StripePort, db: DbPort): Promise<Outcome> {
+  if (ctx.tip_status === 'PAID') return ok('tip already paid');
+  if (ctx.tip_charge_cents == null || ctx.tip_charge_cents <= 0) return giveUp('NO_TIP');
+  if (!ctx.customer_id || !ctx.payment_method_id || !ctx.driver_account_id) {
+    await db.rpc('_record_trip_tip', { p_trip_id: ctx.trip_id, p_payment_intent_id: null, p_status: 'FAILED' });
+    return ok('tip failed: no card or payout account');
+  }
+  try {
+    // Metadata uses tip_trip_id (not trip_id) so the Stripe webhook never mistakes it for the fare.
+    const pi = await stripe.createPaymentIntent(
+      {
+        amount: ctx.tip_charge_cents,
+        currency: 'usd',
+        customer: ctx.customer_id,
+        payment_method: ctx.payment_method_id,
+        off_session: true,
+        confirm: true,
+        transfer_data: { destination: ctx.driver_account_id },
+        application_fee_amount: ctx.tip_fee_cents ?? 0,
+        description: 'Tip for your driver',
+        metadata: { tip_trip_id: ctx.trip_id },
+      },
+      `trip:${ctx.trip_id}:tip`,
+    );
+    const paid = pi.status === 'succeeded';
+    await db.rpc('_record_trip_tip', { p_trip_id: ctx.trip_id, p_payment_intent_id: pi.id, p_status: paid ? 'PAID' : 'FAILED' });
+    return ok(paid ? undefined : `tip not paid: ${pi.status}`);
+  } catch (e) {
+    if (isCardDecline(e)) {
+      await db.rpc('_record_trip_tip', { p_trip_id: ctx.trip_id, p_payment_intent_id: null, p_status: 'FAILED' });
+      return ok(`tip declined: ${describe(e)}`);
+    }
+    return retry(describe(e));
+  }
 }
 
 async function payCredit(ctx: JobContext, stripe: StripePort, db: DbPort): Promise<Outcome> {

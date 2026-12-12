@@ -8,6 +8,9 @@ export interface BoardRow {
   est_miles: number;
   est_minutes: number;
   bid_cents: number;
+  tip_cents: number;
+  /** Set when the rider raised an unclaimed offer: what it started at. */
+  raised_from_cents: number | null;
   pickup_miles: number;
   est_driver_net_cents: number;
   cents_per_mile: number | null;
@@ -22,6 +25,16 @@ export function netLine(r: Pick<BoardRow, 'est_driver_net_cents' | 'cents_per_mi
   const perMile = r.cents_per_mile == null ? '' : ` · $${r.cents_per_mile.toFixed(2)}/mi`;
   return `${dollars(r.est_driver_net_cents)} net${perMile}`;
 }
+
+/** "Rider offers $18.00 (raised from $15.00) + $2.00 tip" */
+export function offerLine(r: Pick<BoardRow, 'bid_cents' | 'tip_cents' | 'raised_from_cents'>): string {
+  const raised = r.raised_from_cents != null ? ` (raised from ${dollars(r.raised_from_cents)})` : '';
+  const tip = r.tip_cents > 0 ? ` + ${dollars(r.tip_cents)} tip` : '';
+  return `Rider offers ${dollars(r.bid_cents)}${raised}${tip}`;
+}
+
+/** Quick-pick raises for an unclaimed offer: +$1, +$2, +$5 over the current bid. */
+export const raiseOptions = (currentBidCents: number): number[] => [100, 200, 500].map((d) => currentBidCents + d);
 
 /** Why Accept is locked, in the driver's words. */
 export function lockReason(r: Pick<BoardRow, 'can_accept' | 'miles_to_unlock'>, online: boolean): string | null {

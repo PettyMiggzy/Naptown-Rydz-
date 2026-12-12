@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { supabase } from '../../src/lib/supabase';
-import { dollars, lockReason, netLine, sortBoard, type BoardRow } from '../../src/core/board';
+import { lockReason, netLine, offerLine, sortBoard, type BoardRow } from '../../src/core/board';
 
 // The driver-first bid board: exact net pay and $/mile on every card. Neighborhoods only;
 // street addresses are released after Accept. There is no acceptance rate: pass on anything.
@@ -61,7 +61,7 @@ export default function Board() {
             <View style={[styles.card, !r.can_accept && styles.locked]}>
               <Text style={styles.net}>{netLine(r)}</Text>
               <Text style={styles.sub}>
-                Rider offers {dollars(r.bid_cents)} · {r.est_miles} mi · {r.est_minutes} min
+                {offerLine(r)} · {r.est_miles} mi · {r.est_minutes} min
               </Text>
               <Text>
                 {r.pickup_area} → {r.dropoff_area}

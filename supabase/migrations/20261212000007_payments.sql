@@ -18,7 +18,7 @@ alter table public.profiles
   add column default_payment_method_id text,
   add column payment_method_summary text;          -- e.g. 'visa •••• 4242' for display
 
-create type public.payment_job_action as enum ('AUTHORIZE', 'CAPTURE', 'CANCEL', 'PAY_CREDIT');
+create type public.payment_job_action as enum ('AUTHORIZE', 'CAPTURE', 'CANCEL', 'PAY_CREDIT', 'TIP');
 
 create table public.payment_jobs (
   id bigint generated always as identity primary key,
@@ -154,9 +154,15 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'job_id', j.id, 'action', j.action, 'trip_id', j.trip_id, 'credit_id', j.credit_id,
     'trip_status', t.status, 'payment_status', t.payment_status, 'payment_intent_id', t.payment_intent_id,
-    'fare_cents', t.fare_cents, 'driver_payout_cents', t.driver_payout_cents,
+    'fare_cents', t.fare_cents,
+    -- What the driver receives from the charge: payout, plus a pre-tip less any card fees on it.
+    'driver_payout_cents', case when t.status = 'COMPLETED'
+                                then t.driver_payout_cents + t.tip_cents - t.tip_fee_cents
+                                else t.driver_payout_cents end,
     -- What to capture: the fare, or only the fee on a cancelled trip.
-    'capture_cents', case when t.status = 'CANCELLED' then t.cancellation_fee_cents else t.fare_cents end,
+    -- (a completed trip's pre-tip rides on the same charge)
+    'capture_cents', case when t.status = 'CANCELLED' then t.cancellation_fee_cents else t.fare_cents + t.tip_cents end,
+    'tip_charge_cents', t.post_tip_cents, 'tip_fee_cents', t.post_tip_fee_cents, 'tip_status', t.post_tip_status,
     'customer_id', rp.stripe_customer_id, 'payment_method_id', rp.default_payment_method_id,
     'driver_account_id', coalesce(dp.stripe_account_id, cdp.stripe_account_id),
     'credit_amount_cents', c.amount_cents, 'credit_status', c.status, 'credit_reason', c.reason
@@ -211,6 +217,14 @@ begin
   end if;
 end $$;
 
+create function public._record_trip_tip(p_trip_id uuid, p_payment_intent_id text, p_status text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.trips
+     set post_tip_status = p_status, post_tip_payment_intent_id = coalesce(p_payment_intent_id, post_tip_payment_intent_id)
+   where id = p_trip_id and post_tip_status is distinct from 'PAID';
+end $$;
+
 create function public._set_rider_payment_method(p_user uuid, p_payment_method_id text, p_summary text)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -243,7 +257,8 @@ revoke execute on function
   public._claim_payment_jobs(integer), public._complete_payment_job(bigint, boolean, text, boolean),
   public._payment_job_context(bigint), public._record_trip_payment(uuid, text, public.payment_status),
   public._payment_authorization_failed(uuid, text), public._set_rider_payment_method(uuid, text, text),
-  public._set_driver_stripe_account(uuid, text), public._set_payouts_enabled(text, boolean)
+  public._set_driver_stripe_account(uuid, text), public._set_payouts_enabled(text, boolean),
+  public._record_trip_tip(uuid, text, text)
 from public, anon, authenticated;
 
 grant execute on function
@@ -251,6 +266,6 @@ grant execute on function
   public._payment_job_context(bigint), public._record_trip_payment(uuid, text, public.payment_status),
   public._payment_authorization_failed(uuid, text), public._set_rider_payment_method(uuid, text, text),
   public._set_driver_stripe_account(uuid, text), public._set_payouts_enabled(text, boolean),
-  public._mark_credit_paid(uuid, text)
+  public._record_trip_tip(uuid, text, text), public._mark_credit_paid(uuid, text)
 to service_role;
 

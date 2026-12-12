@@ -103,16 +103,22 @@ describe('mileage', () => {
   });
 });
 
-import { netLine, lockReason, sortBoard, dollars, type BoardRow } from './board';
+import { netLine, lockReason, sortBoard, dollars, offerLine, raiseOptions, type BoardRow } from './board';
 
 describe('bid board formatting', () => {
   const row = (o: Partial<BoardRow>): BoardRow => ({
     request_id: 'r', pickup_area: 'A', dropoff_area: 'B', est_miles: 2.5, est_minutes: 12, bid_cents: 1500,
-    pickup_miles: 1, est_driver_net_cents: 912, cents_per_mile: 1.9, can_accept: true, miles_to_unlock: 0, ...o,
+    tip_cents: 0, raised_from_cents: null, pickup_miles: 1, est_driver_net_cents: 912, cents_per_mile: 1.9, can_accept: true, miles_to_unlock: 0, ...o,
   });
   it('shows net pay and $/mile', () => {
     expect(netLine(row({}))).toBe('$9.12 net · $1.90/mi');
     expect(dollars(5)).toBe('$0.05');
+  });
+  it('shows raised offers and pre-tips', () => {
+    expect(offerLine(row({}))).toBe('Rider offers $15.00');
+    expect(offerLine(row({ bid_cents: 1800, raised_from_cents: 1500, tip_cents: 200 })))
+      .toBe('Rider offers $18.00 (raised from $15.00) + $2.00 tip');
+    expect(raiseOptions(1500)).toEqual([1600, 1700, 2000]);
   });
   it('explains locked rides', () => {
     expect(lockReason(row({}), true)).toBeNull();

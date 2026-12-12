@@ -41,6 +41,7 @@ function fakeDb(returns: Record<string, unknown> = {}) {
 const base: JobContext = {
   job_id: 1, action: 'AUTHORIZE', trip_id: 't1', credit_id: null, trip_status: 'ACCEPTED',
   payment_status: 'NONE', payment_intent_id: null, fare_cents: 1500, driver_payout_cents: null, capture_cents: 1500,
+  tip_charge_cents: null, tip_fee_cents: null, tip_status: null,
   customer_id: 'cus_1', payment_method_id: 'pm_1', driver_account_id: 'acct_1',
   credit_amount_cents: null, credit_status: null, credit_reason: null,
 };
@@ -188,4 +189,31 @@ Deno.test('credit: retries on low balance or missing account; skips non-pending'
   const s = fakeStripe();
   assert((await processJob(ctx({ ...creditCtx, credit_status: 'PAID' }), s.port, fakeDb().db)).ok);
   assertEquals(s.calls, []);
+});
+
+// ---- TIP ------------------------------------------------------------------------------------
+
+const tipCtx = ctx({ action: 'TIP', trip_status: 'COMPLETED', tip_charge_cents: 400, tip_fee_cents: 0, tip_status: 'PENDING' });
+
+Deno.test('tip: separate charge to the driver, not tagged as the trip', async () => {
+  const s = fakeStripe({ createPaymentIntent: (p, k) => { s.calls.push({ op: 'pi.create', args: [p, k] }); return Promise.resolve({ id: 'pi_tip', status: 'succeeded' }); } });
+  const d = fakeDb();
+  assert((await processJob(tipCtx, s.port, d.db)).ok);
+  const params = s.calls[0].args[0] as Record<string, unknown>;
+  assertEquals(params.amount, 400);
+  assertEquals(params.application_fee_amount, 0);
+  assertEquals(params.metadata, { tip_trip_id: 't1' });
+  assertEquals(s.calls[0].args[1], 'trip:t1:tip');
+  assertEquals((d.calls[0].args[0] as Record<string, unknown>).p_status, 'PAID');
+});
+
+Deno.test('tip: a declined card marks the tip failed and stops; an outage retries', async () => {
+  const declined = fakeStripe({ createPaymentIntent: () => Promise.reject({ type: 'StripeCardError', code: 'card_declined' }) });
+  const d = fakeDb();
+  assert((await processJob(tipCtx, declined.port, d.db)).ok);
+  assertEquals((d.calls[0].args[0] as Record<string, unknown>).p_status, 'FAILED');
+  const down = fakeStripe({ createPaymentIntent: () => Promise.reject(new Error('network')) });
+  const r = await processJob(tipCtx, down.port, fakeDb().db);
+  assert(!r.ok && r.retry);
+  assert((await processJob(ctx({ ...tipCtx, tip_status: 'PAID' }), fakeStripe().port, fakeDb().db)).ok);
 });

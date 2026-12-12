@@ -44,6 +44,18 @@ create table public.platform_config (
   ghost_min_progress_m integer not null default 150 check (ghost_min_progress_m >= 0),
   -- cancel_ghost_trips() (pg_cron) auto-cancels and re-posts trips stuck this long.
   ghost_auto_cancel_seconds integer not null default 300 check (ghost_auto_cancel_seconds > 0),
+  -- Raising an unclaimed offer: allowed this long after posting (or the last raise), by at
+  -- least the step. An expired request can be revived by raising within the revive window.
+  bid_raise_after_minutes integer not null default 10 check (bid_raise_after_minutes >= 0),
+  bid_raise_min_step_cents integer not null default 50 check (bid_raise_min_step_cents > 0),
+  request_revive_window_minutes integer not null default 60 check (request_revive_window_minutes >= 0),
+  max_bid_cents integer not null default 50000 check (max_bid_cents > 0),   -- fat-finger guard
+  -- Tips: optional pre-tip (visible to drivers on the board) or a tip after the ride.
+  -- Drivers keep 100% of tips unless tip_driver_pays_processing (then card fees come out of it).
+  max_tip_cents integer not null default 10000 check (max_tip_cents >= 0),
+  post_trip_tip_min_cents integer not null default 100 check (post_trip_tip_min_cents >= 0),
+  tip_window_days integer not null default 7 check (tip_window_days >= 0),
+  tip_driver_pays_processing boolean not null default false,
   updated_at timestamptz not null default now()
 );
 insert into public.platform_config default values;
