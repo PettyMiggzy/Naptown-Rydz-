@@ -302,6 +302,7 @@ const GALLERY = [
 ];
 const HOME_FAQ = [
   ['Can I really offer whatever I want?', 'Almost. Every trip has a floor: the lowest offer that still covers the driver’s minimum pay, rideshare insurance, card fees and our flat $3 booking fee. Anything above that is up to you.'],
+  ['How do Crüz Points work?', 'Every completed ride earns 50 points, the same on every trip. 500 points is $5 of ride credit and 1,000 points is $10, and you can use credit on any ride, up to the whole fare. Crüz pays for credits out of its own $3 fee, so drivers are always paid in full. Points expire only if you go 12 months without a ride.'],
   ['Does Crüz ever use surge pricing?', 'No. The price of your ride is the offer you post. It never goes up because it’s raining, late, or busy, and it’s never personalized to you.'],
   ['What does Crüz make on a ride?', 'A flat $3 booking fee, shown in the fare split before you book. Insurance is passed through at cost, card processing goes to the card network, and the rest goes to your driver. Tips go 100% to the driver.'],
   ['Where is Crüz available?', 'We’re launching statewide in Indiana: Indianapolis, the airport, Carmel, Fishers, Bloomington, Fort Wayne, Evansville, South Bend and everywhere in between. Everywhere else, join the waitlist in the app.'],
@@ -439,6 +440,35 @@ function home() {
           <li><span><b>Ghost drivers don’t cost you.</b> If your driver isn’t actually heading your way, cancelling is free and your ride goes back on the board.</span></li>
           <li><span><b>Your card isn’t charged up front.</b> We place a hold when a driver accepts and charge at drop-off.</span></li>
         </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- CRÜZ POINTS -->
+  <section class="section alt" id="points">
+    <div class="wrap points">
+      <div>
+        <span class="eyebrow reveal">Crüz Points · starting at launch</span>
+        <h2 class="reveal d1">Ride more. <span class="hl">Pay less.</span></h2>
+        <p class="lede reveal d2">Every completed ride earns 50 points. Save them up and cash them in for ride credit: 500 points is $5 off, 1,000 points is $10 off. We pay for it out of our own $3 fee, so your driver’s pay never changes.</p>
+        <ul class="checks reveal d3">
+          <li><span><b>Same 50 points on every ride.</b> A 2-mile hop or a trip to the airport, it’s the same, just like our fee.</span></li>
+          <li><span><b>Spend them when you want.</b> Use credit on any ride, up to the whole fare.</span></li>
+          <li><span><b>Your driver still gets every cent.</b> Credit comes out of our cut, never theirs.</span></li>
+          <li><span><b>They don’t vanish.</b> Points only expire if you go 12 months without a ride.</span></li>
+        </ul>
+      </div>
+      <div class="pts-card glass reveal" aria-hidden="true">
+        <div class="pts-top"><img src="/assets/img/cruz-wordmark-light.svg" alt="" width="53" height="22"><span>Your points</span></div>
+        <div class="pts-num"><span data-count="350">350</span><small>PTS</small></div>
+        <div class="pts-bar"><i></i></div>
+        <div class="pts-meta"><span>3 more rides to <b>$5 off</b></span><span>350 / 500</span></div>
+        <ul class="pts-log">
+          <li><span>Mass Ave → Fountain Square</span><b>+50</b></li>
+          <li><span>Broad Ripple → Downtown</span><b>+50</b></li>
+          <li><span>Downtown → IND</span><b>+50</b></li>
+        </ul>
+        <div class="pts-tiles"><div class="on"><b>$5 off</b><span>500 points · 10 rides</span></div><div><b>$10 off</b><span>1,000 points · 20 rides</span></div></div>
       </div>
     </div>
   </section>
@@ -629,6 +659,7 @@ const FAQ = [
     ['What if no driver takes my offer?', 'Requests stay open for 15 minutes. After 10, you can bump your offer by 50¢ or more, which re-pings drivers and restarts the clock. You can also revive a request that expired in the last hour.'],
     ['When does my card get charged?', 'We hold the fare on your card when a driver accepts and charge it when you’re dropped off. If the trip is cancelled, the hold is released.'],
     ['Are there cancellation fees?', 'Cancel free within 2 minutes of a driver accepting, or any time your driver clearly isn’t heading to you. If you leave a driver waiting at your pickup for 5 minutes and don’t show, they can charge a $5 no-show fee, and it goes to them, not us.'],
+    ['How do Crüz Points work?', 'Every completed ride earns 50 points, the same on every trip. 500 points is $5 of ride credit and 1,000 points is $10, and you can use credit on any ride, up to the whole fare. Crüz pays for credits out of its own $3 fee, so drivers are always paid in full. Points expire only if you go 12 months without a ride. Crüz Points start when the app launches.'],
     ['Do tips go to the driver?', 'All of it. Tips go 100% to the driver, and Crüz covers the card fee on tips. You can add a tip before the ride, which drivers see on the board, or after.'],
   ]],
   ['Money and transparency', [
