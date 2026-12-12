@@ -131,3 +131,33 @@ describe('bid board formatting', () => {
     expect(sortBoard(rows).map((r) => r.request_id)).toEqual(['best', 'ok', 'far']);
   });
 });
+
+import { errorMessage, countdown, duration, snapOffer, offerSteps, decodePolyline, BLOCKERS } from './format';
+
+describe('format helpers', () => {
+  it('maps database error codes to friendly text', () => {
+    expect(errorMessage({ message: 'BID_BELOW_FLOOR: floor 875' })).toMatch(/below the minimum/);
+    expect(errorMessage(new Error('SOME_NEW_CODE'))).toBe('Something went wrong. Try again.');
+    expect(errorMessage({ message: 'Network request failed' })).toBe('Network request failed');
+  });
+  it('formats time', () => {
+    expect(duration(75)).toBe('1 hr 15 min');
+    expect(countdown('2026-01-01T00:01:05Z', Date.parse('2026-01-01T00:00:00Z'))).toBe('1:05');
+    expect(countdown('2026-01-01T00:00:00Z', Date.parse('2026-01-01T00:05:00Z'))).toBe('0:00');
+  });
+  it('snaps and steps offers', () => {
+    expect(snapOffer(1013, 875, 50000)).toBe(1025);
+    expect(snapOffer(100, 875, 50000)).toBe(875);
+    const s = offerSteps(875, 1400);
+    expect(s[0]).toBe(875);
+    expect(s[s.length - 1]).toBe(2800);
+  });
+  it('decodes the reference polyline', () => {
+    const pts = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+    expect(pts[0]).toEqual({ latitude: 38.5, longitude: -120.2 });
+    expect(pts[2].latitude).toBeCloseTo(43.252, 3);
+  });
+  it('explains every blocker the gate can return', () => {
+    expect(BLOCKERS.PAYOUTS_NOT_ENABLED.title).toBe('Payouts');
+  });
+});

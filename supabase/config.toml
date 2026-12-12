@@ -1,5 +1,5 @@
 # Partial Supabase CLI config: only what differs from defaults.
-project_id = "naptown-rydz"
+project_id = "slidethru"
 
 [functions.stripe-webhook]
 verify_jwt = false

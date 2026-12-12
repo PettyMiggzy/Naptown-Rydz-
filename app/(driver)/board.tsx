@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
+import { errorMessage } from '../../src/core/format';
 import { supabase } from '../../src/lib/supabase';
 import { lockReason, netLine, offerLine, sortBoard, type BoardRow } from '../../src/core/board';
 
@@ -8,6 +10,7 @@ import { lockReason, netLine, offerLine, sortBoard, type BoardRow } from '../../
 // street addresses are released after Accept. There is no acceptance rate: pass on anything.
 export default function Board() {
   const [rows, setRows] = useState<BoardRow[]>([]);
+  const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -40,10 +43,10 @@ export default function Board() {
 
   const accept = async (id: string) => {
     setBusy(id);
-    const { error } = await supabase.rpc('accept_ride_request', { p_request_id: id });
+    const { data, error } = await supabase.rpc('accept_ride_request', { p_request_id: id });
     setBusy(null);
-    if (error) Alert.alert('Could not accept', error.message);
-    else load();
+    if (error) { Alert.alert('Could not accept', errorMessage(error)); load(); }
+    else router.replace({ pathname: '/(driver)/trip/[id]', params: { id: data as string } });
   };
 
   return (

@@ -1,3 +1,4 @@
+import { BRAND } from '../brand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
@@ -76,7 +77,7 @@ export async function startDriverTracking(): Promise<void> {
     activityType: Location.ActivityType.AutomotiveNavigation,
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: 'Naptown Rydz: you are online',
+      notificationTitle: `${BRAND.name}: you are online`,
       notificationBody: 'Location is shared for ride matching and insured-mileage reporting.',
     },
   });

@@ -1,4 +1,4 @@
-# Naptown Rydz (working name, rename pending)
+# SlideThru (working name, rename pending — the name lives in `src/brand.ts`)
 
 Name-your-price rideshare for the United States (iOS + Android, one Expo codebase), launching
 statewide in Indiana first. Riders post pickup, destination and an offer; nearby approved
@@ -223,14 +223,28 @@ supabase db push
 ```
 
 
+## App screens (all built; untested on a device until a Supabase project exists)
+
+- `app/(auth)`: email one-time-code sign-in, rider/driver choice (drivers pick a state), waitlist.
+- `app/(rider)`: request composer (pickup from GPS, destination search, route, offer + pre-tip with the
+  "driver keeps $X" breakdown), add card (Stripe PaymentSheet), waiting screen (countdown, raise offer, cancel),
+  live trip (PIN, driver/vehicle/plate, dashcam notice, map, share link, 911, report, cancel with fee warning),
+  receipt + rating + tip, trip history, account.
+- `app/(driver)`: setup checklist (document uploads, vehicle + dashcam, safety policy, $45 screening, Stripe
+  Connect), online toggle, ride board, active trip (navigate, arrive, PIN, start, complete, no-show, cancel),
+  earnings, account.
+- `app/t/[token]`: public "follow my ride" viewer (no account).
+- `supabase/functions/maps`: Google Places/Directions proxy; needs the `GOOGLE_MAPS_SERVER_KEY` secret
+  (a separate, server-restricted key from the app's `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`).
+- Migration `..._driver_document_storage.sql` creates the private `driver-docs` bucket (skipped on plain Postgres).
+
 ## Not built yet
 
 - Schedule `cancel_ghost_trips()` every minute with pg_cron (see "Setting up Stripe").
 - Random live selfie checks before going online (needs a face-match vendor, e.g. Stripe
   Identity), masked calling and expiring numbers (Twilio), dashcam upload/dispute log.
 
-- Edge Functions: Google Directions quote, Billing (monthly membership) webhooks, Stripe Identity.
-- Cancellation fees and tips (the payment flow supports adding them later).
+- Edge Functions: Billing (monthly membership) webhooks, Stripe Identity.
 - Live end-to-end run against Stripe test mode (needs the new account's keys).
 - Screening fee: decide whether a driver who fails the check is refunded (currently
   non-refundable, as stated on the charge), and confirm with counsel that charging applicants

@@ -1,14 +1,15 @@
 import type { ExpoConfig } from 'expo/config';
+import { BRAND } from './src/brand';
 
-const BUNDLE_ID = 'com.naptownrydz.app'; // placeholder: confirm before first store build
+const BUNDLE_ID = BRAND.bundleId; // placeholder: confirm before first store build
 const ALWAYS_LOCATION_TEXT =
-  'Drivers: your location is recorded while you are online and during trips, even when the app is in the background, to match you with riders, show riders your arrival, and report insured mileage as required by Indiana law.';
+  'Drivers: your location is recorded while you are online and during trips, even when the app is in the background, to match you with riders, show riders your arrival, and report insured mileage as required by state law.';
 const MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 
 const config: ExpoConfig = {
-  name: 'Naptown Rydz',
-  slug: 'naptown-rydz',
-  scheme: 'naptownrydz',
+  name: BRAND.name,
+  slug: BRAND.slug,
+  scheme: BRAND.scheme,
   version: '0.1.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
@@ -19,7 +20,7 @@ const config: ExpoConfig = {
     infoPlist: {
       UIBackgroundModes: ['location'],
       NSLocationWhenInUseUsageDescription:
-        'Naptown Rydz uses your location to set your pickup point and show nearby drivers.',
+        `${BRAND.name} uses your location to set your pickup point and show nearby drivers.`,
     },
   },
   android: {
@@ -57,7 +58,7 @@ const config: ExpoConfig = {
         microphonePermission: false,
       },
     ],
-    ['@stripe/stripe-react-native', { merchantIdentifier: 'merchant.com.naptownrydz', enableGooglePay: true }],
+    ['@stripe/stripe-react-native', { merchantIdentifier: BRAND.merchantId, enableGooglePay: true }],
   ],
   experiments: { typedRoutes: true },
 };
