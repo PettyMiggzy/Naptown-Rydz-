@@ -78,17 +78,76 @@ app.config.ts           Expo config incl. background location permissions
 Not in the $1.99: Stripe Connect per-account and per-payout fees, Google Maps API calls,
 chargebacks, and the insurer's deposit or minimum premium.
 
+## Payments (Stripe Connect)
+
+Riders save a card once (PaymentSheet, setup mode). Trips use **destination charges**:
+
+1. **Driver accepts:** an `AUTHORIZE` job places a manual-capture hold for the fare on the
+   rider's card, with `transfer_data.destination` set to the driver's Express account. The
+   trip can't move to `IN_PROGRESS` until the hold succeeds. A declined card cancels the trip
+   before pickup.
+2. **Dropoff:** a `CAPTURE` job captures the fare with `application_fee_amount = fare −
+   driver payout`, so the driver's share lands in their account and the platform keeps
+   profit + insurance + processing.
+3. **Cancel:** a `CANCEL` job releases the hold.
+4. **Driver credits** (e.g. the $45 screening credit): a `PAY_CREDIT` job sends a Stripe
+   transfer from the platform balance.
+
+The database never calls Stripe. Triggers write jobs to `payment_jobs`; the `payment-worker`
+function claims them, calls Stripe with per-job idempotency keys, and records the result.
+Failures retry with backoff (1 min doubling to 1 h, 10 tries), and a job abandoned mid-run is
+reclaimed after 5 min. A crash or Stripe outage delays money but can never double-charge.
+
 ## Edge Functions
 
 | Function | Auth | Purpose |
 |---|---|---|
-| `screening-checkout` | user JWT | Creates the screening-fee PaymentIntent for PaymentSheet |
-| `stripe-webhook` | Stripe signature | Marks screening paid, sends Checkr invitation (retries self-heal) |
+| `rider-payment-setup` | user JWT | SetupIntent + ephemeral key for saving a rider's card |
+| `connect-onboarding` | user JWT | Creates the driver's Express account; returns onboarding or dashboard link |
+| `screening-checkout` | user JWT | Screening-fee PaymentIntent for PaymentSheet |
+| `payment-worker` | `x-worker-secret` | Processes the payment job outbox |
+| `stripe-webhook` | Stripe signature | Screening paid → Checkr invite; trip holds/captures/cancels; saved cards; `account.updated` → payouts enabled |
 | `checkr-webhook` | Checkr signature | Records clear / consider / suspended / failed |
 
-Secrets (`supabase secrets set ...`): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-`CHECKR_API_KEY`, optional `CHECKR_API_BASE` (use `https://api.checkr-staging.com/v1` while
-testing). Set `platform_config.checkr_package` to your Checkr package slug.
+## Setting up Stripe (when you're ready)
+
+1. In the Stripe dashboard, create a **separate account** for Naptown Rydz (account name, top
+   left, then **New account**). You can sign up as an individual. Stay in **test mode**.
+2. Turn on **Connect** and choose **Express** accounts.
+3. Add two webhook endpoints, both pointing to
+   `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`:
+   - **Your account** events: `payment_intent.succeeded`,
+     `payment_intent.amount_capturable_updated`, `payment_intent.canceled`,
+     `setup_intent.succeeded`
+   - **Connected accounts** events: `account.updated`
+4. Set the Supabase secrets with `supabase secrets set NAME=value`. Never paste keys into chat.
+
+| Secret | Value |
+|---|---|
+| `STRIPE_SECRET_KEY` | test secret key (`sk_test_...`) |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the "your account" endpoint |
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | signing secret of the "connected accounts" endpoint |
+| `STRIPE_MOBILE_API_VERSION` | API version the `@stripe/stripe-react-native` SDK expects (check its docs) |
+| `CONNECT_RETURN_URL` / `CONNECT_REFRESH_URL` | https pages that redirect back into the app |
+| `PAYMENT_WORKER_SECRET` | any long random string |
+| `CHECKR_API_KEY`, optional `CHECKR_API_BASE` | staging: `https://api.checkr-staging.com/v1` |
+
+5. Put the publishable key (`pk_test_...`) in the app's `.env`.
+6. Run the payment worker every minute, keeping its secret in Vault:
+
+```sql
+select vault.create_secret('<same PAYMENT_WORKER_SECRET>', 'payment_worker_secret');
+select cron.schedule('payment-worker', '* * * * *', $$
+  select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/payment-worker',
+    headers := jsonb_build_object('x-worker-secret',
+      (select decrypted_secret from vault.decrypted_secrets where name = 'payment_worker_secret')));
+$$);
+select cron.schedule('close-stale-sessions', '*/5 * * * *', $$ select public.close_stale_sessions(); $$);
+```
+
+Optional, for lower latency: add a Database Webhook on `payment_jobs` INSERT that calls the
+worker with the same header.
 
 ## Running
 
@@ -113,13 +172,12 @@ supabase link --project-ref <ref>
 supabase db push
 ```
 
-Then schedule `select public.close_stale_sessions();` every few minutes with pg_cron.
 
 ## Not built yet
 
-- Edge Functions: Google Directions quote, trip payments (PaymentIntent on accept, capture
-  on `CAPTURE_PENDING`), Connect onboarding, Billing webhooks, paying `driver_credits`,
-  Stripe Identity.
+- Edge Functions: Google Directions quote, Billing (monthly membership) webhooks, Stripe Identity.
+- Cancellation fees and tips (the payment flow supports adding them later).
+- Live end-to-end run against Stripe test mode (needs the new account's keys).
 - Screening fee: decide whether a driver who fails the check is refunded (currently
   non-refundable, as stated on the charge), and confirm with counsel that charging applicants
   is allowed in Indiana.

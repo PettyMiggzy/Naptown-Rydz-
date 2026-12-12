@@ -55,6 +55,7 @@ set role service_role;
 select _mark_screening_paid(:'d2', 'pi_d2', 4500);
 reset role;
 select id as trip2 from trips where driver_id = :'d2' \gset
+update trips set payment_status = 'AUTHORIZED' where id = :'trip2';
 update trips set status = 'COMPLETED', completed_at = now() where id = :'trip2';
 update trips set status = 'IN_PROGRESS' where id = :'trip2';
 update trips set status = 'COMPLETED' where id = :'trip2';

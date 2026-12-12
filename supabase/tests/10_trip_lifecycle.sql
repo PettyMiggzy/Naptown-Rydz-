@@ -5,7 +5,7 @@
 set client_min_messages = warning;
 
 create schema tests;
-grant usage on schema tests to anon, authenticated;
+grant usage on schema tests to anon, authenticated, service_role;
 create function tests.expect_error(p_sql text, p_like text) returns void language plpgsql as $$
 begin
   execute p_sql;
@@ -15,10 +15,10 @@ exception when others then
     raise exception 'expected error like "%", got "%" from: %', p_like, sqlerrm, p_sql;
   end if;
 end $$;
-grant execute on function tests.expect_error(text, text) to anon, authenticated;
+grant execute on function tests.expect_error(text, text) to anon, authenticated, service_role;
 create function tests.ok(p boolean, p_msg text) returns void language plpgsql as $$
 begin if p is not true then raise exception 'FAILED: %', p_msg; end if; end $$;
-grant execute on function tests.ok(boolean, text) to anon, authenticated;
+grant execute on function tests.ok(boolean, text) to anon, authenticated, service_role;
 
 select now() as t0 \gset
 insert into auth.users (id, raw_user_meta_data) values
@@ -94,6 +94,14 @@ select ingest_location(jsonb_build_array(jsonb_build_object('lat', 39.7700, 'lng
 
 -- ---- Rider posts a request ----------------------------------------------------------------
 select set_config('request.jwt.claim.sub', :'rider', false);
+select tests.expect_error($$select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1581,'Dropoff Ave','Fall Creek',2.5,12,1500)$$, 'PAYMENT_METHOD_REQUIRED');
+reset role;
+set role service_role;
+select _set_rider_payment_method(:'rider', 'pm_card_visa', 'visa •••• 4242');
+select _set_rider_payment_method(:'rider2', 'pm_card_visa2', 'visa •••• 1111');
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'rider', false);
 select tests.ok(min_bid_floor_cents(2.5) = 771, 'floor = gross_up(450 pay + 70 insurance + 199 profit)');
 select tests.ok(suggested_bid_cents(2.5) > 771, 'suggested above floor');
 select tests.ok((select (b ->> 'driver_net_cents')::int + (b ->> 'processing_fee_cents')::int
@@ -155,7 +163,14 @@ select tests.ok((advance_trip(:'trip', 'ARRIVED_AT_PICKUP') ->> 'ok')::boolean, 
 select set_config('request.jwt.claim.sub', :'rider', false);
 select tests.expect_error(format('select advance_trip(%L, %L, %L)', :'trip', 'IN_PROGRESS', :'pin'), 'TRIP_NOT_FOUND');
 
--- ---- PIN check and Period 3 ---------------------------------------------------------------
+-- ---- Payment hold gate, PIN check and Period 3 -------------------------------------------
+select set_config('request.jwt.claim.sub', :'d1', false);
+select tests.expect_error(format('select advance_trip(%L, %L, %L)', :'trip', 'IN_PROGRESS', :'pin'), 'PAYMENT_NOT_AUTHORIZED');
+reset role;
+set role service_role;
+select tests.ok(_record_trip_payment(:'trip', 'pi_trip1', 'AUTHORIZED') = 'ARRIVED_AT_PICKUP', 'hold recorded');
+reset role;
+set role authenticated;
 select set_config('request.jwt.claim.sub', :'d1', false);
 select tests.ok((advance_trip(:'trip', 'IN_PROGRESS', case when :'pin' = '0000' then '1111' else '0000' end) ->> 'attempts_left')::int = 4, 'wrong PIN counted');
 select tests.ok((advance_trip(:'trip', 'IN_PROGRESS', :'pin') ->> 'status') = 'IN_PROGRESS', 'right PIN starts trip');
