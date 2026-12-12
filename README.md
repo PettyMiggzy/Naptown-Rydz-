@@ -32,8 +32,19 @@ app.config.ts           Expo config incl. background location permissions
 - **Mileage** (`src/core/mileage.ts` ≡ `_session_segments` in SQL): drops fixes worse than
   50 m accuracy and jumps faster than ~120 mph, and attributes each segment to the period of
   its earlier point. Ledger rows are written when a period closes (offline, complete, cancel).
-- **Bid floor** = `ceil(est_miles × insurance rate) + base driver minimum + platform fee`,
-  checked server-side. The server also rejects estimated miles shorter than the straight line.
+- **Driver-first pricing** (`src/core/pricing.ts` ≡ SQL `min_bid_floor_cents` /
+  `suggested_bid_cents` / `fare_breakdown`, cross-checked to the cent):
+  - Driver floor pay = max($4.50, $1.15 × miles).
+  - Floor bid = driver floor pay + insurance + $1.99 platform profit, grossed up for card
+    processing so Stripe never eats the profit. Suggested bid uses $1.40/mile.
+  - Driver payout = fare − processing − actual Period 2+3 insurance − profit.
+  - The server rejects bids under the floor and estimated miles shorter than the straight line.
+  - Show riders the real split ("driver keeps $X of your $Y"), not "100% to the driver".
+- **Browse metro-wide, accept nearby.** `ride_board()` lists every open ride within 35 mi;
+  `can_accept` is true only within 5 mi, and `accept_ride_request` enforces that radius
+  against the server-held GPS position. Approved drivers can browse while offline (from the
+  phone's position) so repositioning doesn't run up Period 1 insurance miles, but must be
+  online to accept.
 - **Compliance gate.** A driver is auto-`APPROVED` once license, personal insurance (if
   required), identity, background check, drug-policy acknowledgement, Stripe payouts and a
   verified vehicle are all in place. Expiry dates are re-checked every time they go online
@@ -54,12 +65,18 @@ app.config.ts           Expo config incl. background location permissions
 
 | Setting | Default |
 |---|---|
-| Platform booking fee | $1.50 |
-| Insurance pass-through | $0.10 / mile |
-| Base driver minimum | $5.00 |
-| Match radius | 10 mi |
+| Platform profit per ride | $1.99 |
+| Driver minimum pay | max($4.50, $1.15/mi) |
+| Suggested driver pay | $1.40/mi (at least floor + $1.50) |
+| Insurance pass-through | $0.28/mi (placeholder: use the insurer's quote) |
+| Card processing estimate | 2.9% + 30¢ |
+| Browse / accept radius | 35 mi / 5 mi |
 | Request expiry | 15 min |
 | Personal insurance required | yes |
+| Driver screening fee / credit back after | $45 / 10 rides |
+
+Not in the $1.99: Stripe Connect per-account and per-payout fees, Google Maps API calls,
+chargebacks, and the insurer's deposit or minimum premium.
 
 ## Edge Functions
 

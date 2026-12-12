@@ -1,34 +1,56 @@
 import {
-  minBidFloorCents, netDriverPayoutCents, isBidAcceptable, insuranceFeeCents,
+  minBidFloorCents, suggestedBidCents, fareBreakdown, isBidAcceptable, insuranceFeeCents,
+  processingFeeCents, grossUpCents, driverFloorPayCents,
   canTransition, nextStatuses, periodForStatus, milesByPeriod, haversineMeters,
   DEFAULT_PRICING, type GpsPoint,
 } from './index';
 
-describe('pricing', () => {
-  it('computes the floor from the spec formula', () => {
-    // 10 mi * 10c = 100 + 500 + 150
-    expect(minBidFloorCents(10)).toBe(750);
-    expect(minBidFloorCents(0)).toBe(650);
+describe('pricing (driver-first)', () => {
+  it('uses the per-ride minimum on short trips and per-mile on long ones', () => {
+    expect(driverFloorPayCents(2)).toBe(450);
+    expect(driverFloorPayCents(10)).toBe(1150);
   });
-  it('rounds insurance up to the next cent', () => {
-    expect(minBidFloorCents(3.31)).toBe(34 + 650);
+  it('charges processing on the total, half up', () => {
+    expect(processingFeeCents(1500)).toBe(44 + 30); // 43.5 -> 44
+    expect(processingFeeCents(1000)).toBe(29 + 30);
+  });
+  it('gross-up always leaves at least the net after processing, and is minimal', () => {
+    for (let net = 0; net < 20000; net += 7) {
+      const t = grossUpCents(net);
+      expect(t - processingFeeCents(t)).toBeGreaterThanOrEqual(net);
+      expect(t - 1 - processingFeeCents(t - 1)).toBeLessThan(net);
+    }
+  });
+  it('floor protects driver minimum, insurance and platform profit', () => {
+    // 2.5 mi: pay 450 + insurance 70 + profit 199 = 719 -> grossed up to 771
+    expect(minBidFloorCents(2.5)).toBe(771);
+    const b = fareBreakdown(771, 2.5);
+    expect(b.driverNetCents).toBeGreaterThanOrEqual(450);
+    expect(b.platformProfitCents).toBe(199);
+  });
+  it('suggested bid sits above the floor', () => {
+    for (const mi of [0.5, 2, 7, 14, 30]) expect(suggestedBidCents(mi)).toBeGreaterThan(minBidFloorCents(mi));
+  });
+  it('fare breakdown adds back up to the fare', () => {
+    const b = fareBreakdown(2800, 14);
+    expect(b.processingFeeCents + b.insuranceFeeCents + b.platformProfitCents + b.driverNetCents).toBe(2800);
+  });
+  it('never shows a negative driver net', () => {
+    expect(fareBreakdown(300, 20).driverNetCents).toBe(0);
+  });
+  it('rounds insurance up to the next cent without float noise', () => {
     expect(insuranceFeeCents(0.01)).toBe(1);
+    expect(insuranceFeeCents(2.5)).toBe(70);
   });
-  it('is not thrown off by float noise', () => {
-    expect(insuranceFeeCents(0.3)).toBe(3);
-  });
-  it('rejects bad miles', () => {
+  it('rejects bad miles and non-integer bids', () => {
     expect(() => minBidFloorCents(-1)).toThrow(RangeError);
     expect(() => minBidFloorCents(NaN)).toThrow(RangeError);
+    expect(isBidAcceptable(771, 2.5)).toBe(true);
+    expect(isBidAcceptable(770, 2.5)).toBe(false);
+    expect(isBidAcceptable(800.5, 2.5)).toBe(false);
   });
-  it('validates bids', () => {
-    expect(isBidAcceptable(750, 10)).toBe(true);
-    expect(isBidAcceptable(749, 10)).toBe(false);
-    expect(isBidAcceptable(750.5, 10)).toBe(false);
-  });
-  it('computes net payout and never goes negative', () => {
-    expect(netDriverPayoutCents(2000, 12, DEFAULT_PRICING)).toBe(2000 - 150 - 120);
-    expect(netDriverPayoutCents(100, 50)).toBe(0);
+  it('respects a custom config', () => {
+    expect(minBidFloorCents(0, { ...DEFAULT_PRICING, processingFeeBps: 0, processingFeeFixedCents: 0 })).toBe(450 + 199);
   });
 });
 

@@ -10,19 +10,29 @@ export type TripStatus =
 /** Indiana TNC insurance periods. */
 export type TncPeriod = 1 | 2 | 3;
 
+/** Mirrors the pricing columns of public.platform_config. */
 export interface PricingConfig {
-  /** Minimum the driver must net before fees, in cents. */
-  baseDriverMinCents: number;
-  /** Flat platform booking fee, in cents. */
-  platformFeeCents: number;
-  /** Pass-through commercial insurance rate, in cents per mile (fractional allowed). */
+  platformProfitCents: number;
+  driverMinCents: number;
+  driverMinPerMileCents: number;
+  driverSuggestedPerMileCents: number;
+  suggestedMinBumpCents: number;
+  /** Pass-through TNC insurance, cents per mile (fractional allowed). */
   insuranceRateCentsPerMile: number;
+  /** Card processing estimate: basis points (290 = 2.9%) plus fixed cents. */
+  processingFeeBps: number;
+  processingFeeFixedCents: number;
 }
 
 export const DEFAULT_PRICING: PricingConfig = {
-  baseDriverMinCents: 500,
-  platformFeeCents: 150,
-  insuranceRateCentsPerMile: 10,
+  platformProfitCents: 199,
+  driverMinCents: 450,
+  driverMinPerMileCents: 115,
+  driverSuggestedPerMileCents: 140,
+  suggestedMinBumpCents: 150,
+  insuranceRateCentsPerMile: 28,
+  processingFeeBps: 290,
+  processingFeeFixedCents: 30,
 };
 
 export interface GpsPoint {

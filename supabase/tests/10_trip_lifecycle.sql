@@ -24,7 +24,9 @@ select now() as t0 \gset
 insert into auth.users (id, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000a1', '{"full_name":"Riley Rider"}'),
   ('00000000-0000-0000-0000-0000000000d1', '{"full_name":"Dana Driver"}'),
-  ('00000000-0000-0000-0000-0000000000d2', '{"full_name":"Devon Driver"}');
+  ('00000000-0000-0000-0000-0000000000d2', '{"full_name":"Devon Driver"}'),
+  ('00000000-0000-0000-0000-0000000000a2', '{"full_name":"Nora Noblesville"}');
+\set rider2 '00000000-0000-0000-0000-0000000000a2'
 \set rider '00000000-0000-0000-0000-0000000000a1'
 \set d1 '00000000-0000-0000-0000-0000000000d1'
 \set d2 '00000000-0000-0000-0000-0000000000d2'
@@ -92,7 +94,11 @@ select ingest_location(jsonb_build_array(jsonb_build_object('lat', 39.7700, 'lng
 
 -- ---- Rider posts a request ----------------------------------------------------------------
 select set_config('request.jwt.claim.sub', :'rider', false);
-select tests.ok(min_bid_floor_cents(2.5) = 675, 'floor = ceil(2.5*10)+500+150');
+select tests.ok(min_bid_floor_cents(2.5) = 771, 'floor = gross_up(450 pay + 70 insurance + 199 profit)');
+select tests.ok(suggested_bid_cents(2.5) > 771, 'suggested above floor');
+select tests.ok((select (b ->> 'driver_net_cents')::int + (b ->> 'processing_fee_cents')::int
+                      + (b ->> 'insurance_fee_cents')::int + (b ->> 'platform_profit_cents')::int = 2800
+                   from fare_breakdown(2800, 14) b), 'fare breakdown sums to fare');
 select tests.expect_error($$select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1581,'Dropoff Ave','Fall Creek',2.5,12,600)$$, 'BID_BELOW_FLOOR');
 select tests.expect_error($$select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1581,'Dropoff Ave','Fall Creek',0.5,12,900)$$, 'EST_MILES_TOO_LOW');
 select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1581,'Dropoff Ave','Fall Creek',2.5,12,1500) as req \gset
@@ -102,14 +108,24 @@ select tests.ok((select count(*) from ride_requests) = 1, 'rider sees own reques
 -- ---- Bid board and atomic accept ----------------------------------------------------------
 select set_config('request.jwt.claim.sub', :'d1', false);
 select tests.ok((select count(*) from ride_requests) = 0, 'drivers cannot read raw requests');
-select tests.ok((select count(*) from open_ride_requests_nearby()) = 1, 'request on board');
-select tests.ok((select abs(pickup_miles - 1.04) < 0.01 from open_ride_requests_nearby()), 'live position ignores inaccurate/stale fixes');
-select tests.ok((select approx_pickup_lat = 39.778 and est_net_payout_cents = 1500 - 150 - ceil((2.5 + pickup_miles) * 10)
-                   from open_ride_requests_nearby()), 'pickup is approximate; payout shown net of fees');
+select tests.ok((select count(*) from ride_board()) = 1, 'request on board');
+select tests.ok((select pickup_miles = 1.0 from ride_board()), 'live position ignores inaccurate/stale fixes');
+select tests.ok((select approx_pickup_lat = 39.778 and can_accept and miles_to_unlock = 0
+                     and est_driver_net_cents = 1500 - (44 + 30) - 199 - ceil((2.5 + 1.0400) * 28)
+                   from ride_board()), 'pickup approximate; nearby ride unlocked; net of all fees');
+
+-- A ride 20+ miles away shows on the board but can't be accepted.
+select set_config('request.jwt.claim.sub', :'rider2', false);
+select create_ride_request(40.0456,-86.0086,'Noblesville Sq','Noblesville',40.0600,-86.0200,'Home','Noblesville',1.5,6,1200) as far_req \gset
+select set_config('request.jwt.claim.sub', :'d1', false);
+select tests.ok((select not can_accept and miles_to_unlock > 15 from ride_board() where request_id = :'far_req'),
+                'far ride visible but locked');
+select tests.ok((select can_accept from ride_board() order by pickup_miles limit 1), 'unlocked rides sort first');
+select tests.expect_error(format('select accept_ride_request(%L)', :'far_req'), 'OUTSIDE_ACCEPT_RADIUS');
 select accept_ride_request(:'req') as trip \gset
 select set_config('request.jwt.claim.sub', :'d2', false);
 select tests.expect_error(format('select accept_ride_request(%L)', :'req'), 'REQUEST_UNAVAILABLE');
-select tests.ok((select count(*) from open_ride_requests_nearby()) = 0, 'accepted request leaves board');
+select tests.ok((select count(*) from ride_board() where request_id = :'req') = 0, 'accepted request leaves board');
 select tests.ok((select count(*) from trips) = 0, 'other driver cannot see the trip');
 
 select set_config('request.jwt.claim.sub', :'d1', false);
@@ -159,8 +175,9 @@ select tests.expect_error(format('select advance_trip(%L, %L)', :'trip', 'COMPLE
 select period1_miles, period2_miles, period3_miles from trips, driver_sessions where false; -- shape check
 select tests.ok((select abs(period3_miles - 2.072) < 0.01 and abs(period2_miles - 1.036) < 0.01 from trips),
                 'P2/P3 miles from breadcrumbs');
-select tests.ok((select insurance_fee_cents = ceil((period2_miles + period3_miles) * 10)
-                    and driver_payout_cents = fare_cents - platform_fee_cents - insurance_fee_cents from trips), 'fees settled');
+select tests.ok((select insurance_fee_cents = ceil((period2_miles + period3_miles) * 28)
+                    and driver_payout_cents = fare_cents - processing_fee_cents - insurance_fee_cents - platform_profit_cents
+                    and platform_profit_cents = 199 and processing_fee_cents = 74 from trips), 'fees settled');
 select tests.ok((select count(*) from tnc_period_ledger where trip_id = :'trip') = 2, 'ledger rows for P2 and P3');
 select tests.ok((select (line_items ->> 'trip_miles')::numeric > 2 from receipts), 'receipt issued');
 select rate_trip(:'trip', 5::smallint, 'Great');
@@ -180,6 +197,13 @@ select set_config('request.jwt.claim.sub', :'d1', false);
 select go_offline();
 select tests.ok((select abs(miles - 0.345) < 0.01 from tnc_period_ledger where period = 1),
                 'P1 miles: accurate fixes only, segment into first P2 point counted as P1');
+
+-- Offline browse mode: board sorted from the phone's position, but nothing can be accepted.
+select tests.ok((select count(*) from ride_board()) = 0, 'offline with no position: empty board');
+select tests.ok((select bool_and(not can_accept) and count(*) = 1 from ride_board(40.05, -86.01)), 'offline browse never unlocks');
+select tests.expect_error(format('select accept_ride_request(%L)', :'far_req'), 'NOT_ONLINE');
+select set_config('request.jwt.claim.sub', :'rider2', false);
+select cancel_ride_request(:'far_req');
 
 -- ---- Public share link and anon lockdown --------------------------------------------------
 reset role;
@@ -208,7 +232,7 @@ select create_ride_request(39.7784,-86.1581,'Pickup St','Downtown',39.8084,-86.1
 select set_config('request.jwt.claim.sub', :'d2', false);
 select accept_ride_request(:'req2') as trip2 \gset
 select cancel_trip(:'trip2', 'Flat tire');
-select tests.ok((select count(*) from open_ride_requests_nearby()) = 1, 'driver cancel reopens request');
+select tests.ok((select count(*) from ride_board()) = 1, 'driver cancel reopens request');
 select tests.ok((select count(*) from tnc_period_ledger where trip_id = :'trip2' and period = 2) = 1, 'cancelled trip still logs P2');
 reset role;
 

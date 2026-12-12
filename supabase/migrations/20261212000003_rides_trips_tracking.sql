@@ -72,9 +72,10 @@ create table public.trips (
   status public.trip_status not null default 'ACCEPTED',
 
   fare_cents integer not null check (fare_cents > 0),
-  platform_fee_cents integer not null,
-  insurance_fee_cents integer,           -- set from actual Period 2+3 miles at close
-  driver_payout_cents integer,
+  platform_profit_cents integer not null,  -- fixed at accept time
+  processing_fee_cents integer not null,   -- card processing estimate, fixed at accept time
+  insurance_fee_cents integer,             -- from actual Period 2+3 miles at close
+  driver_payout_cents integer,             -- fare - processing - insurance - profit
 
   accepted_at timestamptz not null default now(),   -- Period 2 starts
   arrived_at timestamptz,

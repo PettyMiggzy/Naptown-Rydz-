@@ -3,10 +3,23 @@
 -- Single-row platform configuration. Pricing and compliance knobs live here, not in code.
 create table public.platform_config (
   id boolean primary key default true check (id),
-  base_driver_min_cents integer not null default 500 check (base_driver_min_cents >= 0),
-  platform_fee_cents integer not null default 150 check (platform_fee_cents >= 0),
-  insurance_rate_cents_per_mile numeric(8, 4) not null default 10 check (insurance_rate_cents_per_mile >= 0),
-  match_radius_miles numeric(6, 2) not null default 10 check (match_radius_miles > 0),
+  -- Driver-first pricing. Mirrors src/core/pricing.ts.
+  -- floor     = gross_up(max(driver_min, miles x driver_min_per_mile) + insurance(miles) + platform profit)
+  -- suggested = gross_up(max(floor driver pay + bump, miles x suggested_per_mile) + insurance + profit)
+  -- gross_up adds card processing so the platform profit is never eaten by Stripe.
+  platform_profit_cents integer not null default 199 check (platform_profit_cents >= 0),
+  driver_min_cents integer not null default 450 check (driver_min_cents >= 0),
+  driver_min_per_mile_cents integer not null default 115 check (driver_min_per_mile_cents >= 0),
+  driver_suggested_per_mile_cents integer not null default 140 check (driver_suggested_per_mile_cents >= 0),
+  suggested_min_bump_cents integer not null default 150 check (suggested_min_bump_cents >= 0),
+  -- Pass-through TNC insurance. PLACEHOLDER: replace with the insurer's quoted rate.
+  insurance_rate_cents_per_mile numeric(8, 4) not null default 28 check (insurance_rate_cents_per_mile >= 0),
+  -- Card processing estimate, in basis points + fixed (Stripe US cards: 290 bps + 30c).
+  processing_fee_bps integer not null default 290 check (processing_fee_bps between 0 and 2000),
+  processing_fee_fixed_cents integer not null default 30 check (processing_fee_fixed_cents >= 0),
+  -- Drivers browse the whole metro but can only accept within the accept radius.
+  browse_radius_miles numeric(6, 2) not null default 35 check (browse_radius_miles > 0),
+  accept_radius_miles numeric(6, 2) not null default 5 check (accept_radius_miles > 0),
   ride_request_ttl_minutes integer not null default 15 check (ride_request_ttl_minutes > 0),
   -- Insurance model: true = driver must hold verified, unexpired personal auto insurance.
   require_personal_insurance boolean not null default true,

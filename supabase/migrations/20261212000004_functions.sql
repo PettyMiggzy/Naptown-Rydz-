@@ -63,13 +63,64 @@ language sql stable security definer set search_path = public as $$
   select ceil(greatest(p_miles, 0) * (public._cfg()).insurance_rate_cents_per_mile - 0.000000001)::integer
 $$;
 
-create function public.min_bid_floor_cents(p_est_miles numeric) returns integer
+-- Card processing on a charged total, half up (e.g. 2.9% + 30c).
+create function public.processing_fee_cents(p_total_cents integer) returns integer
+language sql stable security definer set search_path = public as $$
+  select (round(p_total_cents::numeric * c.processing_fee_bps / 10000) + c.processing_fee_fixed_cents)::integer
+    from public.platform_config c where c.id
+$$;
+
+-- Smallest total whose remainder after processing covers p_net_cents. total - fee(total)
+-- never decreases as total grows, so step up from just below the analytic estimate.
+create function public.gross_up_cents(p_net_cents integer) returns integer
+language plpgsql stable security definer set search_path = public as $$
+declare
+  c public.platform_config := public._cfg();
+  t integer;
+begin
+  t := greatest(p_net_cents,
+                ((p_net_cents + c.processing_fee_fixed_cents)::bigint * 10000 / (10000 - c.processing_fee_bps))::integer - 2);
+  while t - public.processing_fee_cents(t) < p_net_cents loop
+    t := t + 1;
+  end loop;
+  return t;
+end $$;
+
+create function public.driver_floor_pay_cents(p_miles numeric) returns integer
 language plpgsql stable security definer set search_path = public as $$
 declare c public.platform_config := public._cfg();
 begin
-  if p_est_miles is null or p_est_miles < 0 then perform public._fail('INVALID_MILES'); end if;
-  return public.insurance_fee_cents(p_est_miles) + c.base_driver_min_cents + c.platform_fee_cents;
+  if p_miles is null or p_miles < 0 then perform public._fail('INVALID_MILES'); end if;
+  return greatest(c.driver_min_cents, ceil(p_miles * c.driver_min_per_mile_cents - 0.000000001)::integer);
 end $$;
+
+create function public.min_bid_floor_cents(p_est_miles numeric) returns integer
+language sql stable security definer set search_path = public as $$
+  select public.gross_up_cents(public.driver_floor_pay_cents(p_est_miles)
+                               + public.insurance_fee_cents(p_est_miles) + (public._cfg()).platform_profit_cents)
+$$;
+
+create function public.suggested_bid_cents(p_est_miles numeric) returns integer
+language sql stable security definer set search_path = public as $$
+  select public.gross_up_cents(
+           greatest(public.driver_floor_pay_cents(p_est_miles) + c.suggested_min_bump_cents,
+                    ceil(p_est_miles * c.driver_suggested_per_mile_cents - 0.000000001)::integer)
+           + public.insurance_fee_cents(p_est_miles) + c.platform_profit_cents)
+    from public.platform_config c where c.id
+$$;
+
+-- Where a fare goes; shown to riders ("driver keeps $X of your $Y") and drivers.
+create function public.fare_breakdown(p_fare_cents integer, p_billable_miles numeric) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'fare_cents', p_fare_cents,
+    'processing_fee_cents', public.processing_fee_cents(p_fare_cents),
+    'insurance_fee_cents', public.insurance_fee_cents(p_billable_miles),
+    'platform_profit_cents', c.platform_profit_cents,
+    'driver_net_cents', greatest(0, p_fare_cents - public.processing_fee_cents(p_fare_cents)
+                                     - public.insurance_fee_cents(p_billable_miles) - c.platform_profit_cents))
+    from public.platform_config c where c.id
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Driver compliance gate
@@ -437,54 +488,76 @@ begin
   perform public._notify_board(p_request_id, 'CANCELLED');
 end $$;
 
--- The driver's bid board. Pickup coordinates are rounded to ~100 m until the ride is accepted.
-create function public.open_ride_requests_nearby(p_radius_miles numeric default null)
+-- The driver's bid board. Approved drivers browse every open request in the metro (browse
+-- radius) and can accept only those within the accept radius.
+--   * Online: distance is measured from the server-held GPS position.
+--   * Offline ("browse mode"): the app may pass the phone's position. It is used only to sort
+--     and label the board and never unlocks Accept, so spoofing it gains nothing. Browsing
+--     offline keeps repositioning drives out of Period 1 (confirm with counsel).
+-- Pickup coordinates are rounded to ~100 m until a ride is accepted.
+create function public.ride_board(p_lat double precision default null, p_lng double precision default null)
 returns table (
   request_id uuid, pickup_area text, dropoff_area text,
   approx_pickup_lat double precision, approx_pickup_lng double precision,
   est_miles numeric, est_minutes integer, bid_cents integer,
-  pickup_miles numeric, est_net_payout_cents integer, seats smallint, rider_rating numeric,
-  expires_at timestamptz
+  pickup_miles numeric, est_driver_net_cents integer, cents_per_mile numeric,
+  can_accept boolean, miles_to_unlock numeric,
+  seats smallint, rider_rating numeric, expires_at timestamptz
 )
 language plpgsql stable security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := public._uid();
   c public.platform_config := public._cfg();
   v_loc geography;
-  v_radius_m double precision;
+  v_online boolean;
+  v_blockers text[] := public._online_blockers(v_uid);
 begin
-  if cardinality(public._online_blockers(v_uid)) > 0 then perform public._fail('NOT_ELIGIBLE'); end if;
-  select dl.location into v_loc from public.driver_locations dl
-   where dl.driver_id = v_uid and dl.is_online
-     and exists (select 1 from public.driver_sessions s where s.driver_id = v_uid and s.ended_at is null);
+  -- Browsing needs an approved driver; subscription/payout gaps only block going online.
+  if exists (select 1 from unnest(v_blockers) b where b like 'DRIVER\_%' or b = 'NOT_A_DRIVER') then
+    perform public._fail('NOT_ELIGIBLE', array_to_string(v_blockers, ','));
+  end if;
+  v_online := exists (select 1 from public.driver_sessions s where s.driver_id = v_uid and s.ended_at is null);
+  if v_online then
+    select dl.location into v_loc from public.driver_locations dl
+     where dl.driver_id = v_uid and dl.updated_at > now() - interval '2 minutes';
+  elsif p_lat between -90 and 90 and p_lng between -180 and 180 then
+    v_loc := st_setsrid(st_makepoint(p_lng, p_lat), 4326)::geography;
+  end if;
   if v_loc is null then return; end if;
-  v_radius_m := least(coalesce(p_radius_miles, c.match_radius_miles), c.match_radius_miles) * 1609.344;
 
   return query
-  select r.id, r.pickup_area, r.dropoff_area,
-         round(st_y(r.pickup::geometry)::numeric, 3)::double precision,
-         round(st_x(r.pickup::geometry)::numeric, 3)::double precision,
-         r.est_miles, r.est_minutes, r.bid_cents,
-         round((st_distance(r.pickup, v_loc, false) / 1609.344)::numeric, 2),
-         greatest(0, r.bid_cents - c.platform_fee_cents
-                     - public.insurance_fee_cents(r.est_miles + (st_distance(r.pickup, v_loc, false) / 1609.344)::numeric)),
-         r.seats, p.rider_rating_avg, r.expires_at
-    from public.ride_requests r
-    join public.profiles p on p.id = r.rider_id
-   where r.status = 'OPEN' and r.expires_at > now() and r.rider_id <> v_uid
-     and st_dwithin(r.pickup, v_loc, v_radius_m)
-   order by st_distance(r.pickup, v_loc, false)
-   limit 50;
+  with board as (
+    select r.*, (st_distance(r.pickup, v_loc, false) / 1609.344)::numeric as pick_mi
+      from public.ride_requests r
+     where r.status = 'OPEN' and r.expires_at > now() and r.rider_id <> v_uid
+       and st_dwithin(r.pickup, v_loc, c.browse_radius_miles * 1609.344)
+  )
+  select b.id, b.pickup_area, b.dropoff_area,
+         round(st_y(b.pickup::geometry)::numeric, 3)::double precision,
+         round(st_x(b.pickup::geometry)::numeric, 3)::double precision,
+         b.est_miles, b.est_minutes, b.bid_cents,
+         round(b.pick_mi, 1),
+         (public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi) ->> 'driver_net_cents')::integer,
+         round((public.fare_breakdown(b.bid_cents, b.est_miles + b.pick_mi) ->> 'driver_net_cents')::numeric
+               / 100 / nullif(b.est_miles + b.pick_mi, 0), 2),
+         v_online and cardinality(v_blockers) = 0 and b.pick_mi <= c.accept_radius_miles,
+         round(greatest(0, b.pick_mi - c.accept_radius_miles), 1),
+         b.seats, p.rider_rating_avg, b.expires_at
+    from board b
+    join public.profiles p on p.id = b.rider_id
+   order by (b.pick_mi <= c.accept_radius_miles) desc, b.pick_mi
+   limit 100;
 end $$;
 
 -- Atomic accept: exactly one driver can win a request. Starts Period 2.
 create function public.accept_ride_request(p_request_id uuid) returns uuid
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, extensions as $$
 declare
   v_uid uuid := public._uid();
   s public.driver_sessions;
   r public.ride_requests;
   v_trip uuid;
+  v_pickup_m double precision;
 begin
   if cardinality(public._online_blockers(v_uid)) > 0 then perform public._fail('NOT_ELIGIBLE'); end if;
   select * into s from public.driver_sessions where driver_id = v_uid and ended_at is null;
@@ -493,14 +566,25 @@ begin
     perform public._fail('ACTIVE_TRIP');
   end if;
 
+  -- Accept radius is enforced here against the server-held position, not by the app.
+  select st_distance(dl.location, rr.pickup, false) into v_pickup_m
+    from public.driver_locations dl, public.ride_requests rr
+   where dl.driver_id = v_uid and rr.id = p_request_id and dl.updated_at > now() - interval '2 minutes';
+  if v_pickup_m is null then perform public._fail('LOCATION_STALE'); end if;
+  if v_pickup_m > (public._cfg()).accept_radius_miles * 1609.344 then
+    perform public._fail('OUTSIDE_ACCEPT_RADIUS', round((v_pickup_m / 1609.344)::numeric, 1)::text);
+  end if;
+
   update public.ride_requests
      set status = 'ACCEPTED'
    where id = p_request_id and status = 'OPEN' and expires_at > now() and rider_id <> v_uid
   returning * into r;
   if not found then perform public._fail('REQUEST_UNAVAILABLE'); end if;
 
-  insert into public.trips (request_id, rider_id, driver_id, vehicle_id, session_id, fare_cents, platform_fee_cents)
-  values (r.id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents, (public._cfg()).platform_fee_cents)
+  insert into public.trips (request_id, rider_id, driver_id, vehicle_id, session_id, fare_cents,
+                            platform_profit_cents, processing_fee_cents)
+  values (r.id, r.rider_id, v_uid, s.vehicle_id, s.id, r.bid_cents,
+          (public._cfg()).platform_profit_cents, public.processing_fee_cents(r.bid_cents))
   returning id into v_trip;
 
   insert into public.trip_secrets (trip_id, pickup_pin)
@@ -543,7 +627,8 @@ begin
   update public.trips
      set period2_miles = v_p2, period3_miles = v_p3, insurance_fee_cents = v_fee,
          driver_payout_cents = case when t.status = 'COMPLETED'
-                                    then greatest(0, t.fare_cents - t.platform_fee_cents - v_fee) else 0 end,
+                                    then greatest(0, t.fare_cents - t.processing_fee_cents - v_fee - t.platform_profit_cents)
+                                    else 0 end,
          payment_status = case
            when t.payment_status = 'AUTHORIZED' and t.status = 'COMPLETED' then 'CAPTURE_PENDING'::public.payment_status
            when t.payment_status = 'AUTHORIZED' then 'CANCELED'::public.payment_status
@@ -562,9 +647,11 @@ begin
       'trip_miles', v_p3,
       'items', jsonb_build_array(
         jsonb_build_object('label', 'Your offered fare', 'cents', t.fare_cents),
-        jsonb_build_object('label', 'Includes platform booking fee', 'cents', t.platform_fee_cents),
-        jsonb_build_object('label', 'Includes TNC insurance (per mile)', 'cents', v_fee),
-        jsonb_build_object('label', 'Driver earnings', 'cents', greatest(0, t.fare_cents - t.platform_fee_cents - v_fee))
+        jsonb_build_object('label', 'Driver earnings', 'cents',
+                           greatest(0, t.fare_cents - t.processing_fee_cents - v_fee - t.platform_profit_cents)),
+        jsonb_build_object('label', 'TNC commercial insurance (per mile)', 'cents', v_fee),
+        jsonb_build_object('label', 'Card processing', 'cents', t.processing_fee_cents),
+        jsonb_build_object('label', 'Naptown Rydz booking fee', 'cents', t.platform_profit_cents)
       )
     ));
   end if;

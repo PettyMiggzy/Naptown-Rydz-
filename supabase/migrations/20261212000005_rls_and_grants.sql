@@ -62,7 +62,7 @@ create policy "own or assigned driver location" on public.driver_locations for s
                   and t.status in ('ACCEPTED', 'ARRIVED_AT_PICKUP', 'IN_PROGRESS'))
   );
 
--- Drivers see open requests only through open_ride_requests_nearby(); here they see only
+-- Drivers see open requests only through ride_board(); here they see only
 -- requests they have accepted.
 create policy "rider or assigned driver" on public.ride_requests for select to authenticated
   using (
@@ -96,6 +96,9 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function
   public.insurance_fee_cents(numeric),
   public.min_bid_floor_cents(numeric),
+  public.suggested_bid_cents(numeric),
+  public.processing_fee_cents(integer),
+  public.fare_breakdown(integer, numeric),
   public.has_active_subscription(uuid, public.subscription_audience),
   public.my_online_blockers(),
   public.become_driver(),
@@ -107,7 +110,7 @@ grant execute on function
   public.create_ride_request(double precision, double precision, text, text, double precision, double precision,
                              text, text, numeric, integer, integer, smallint, text),
   public.cancel_ride_request(uuid),
-  public.open_ride_requests_nearby(numeric),
+  public.ride_board(double precision, double precision),
   public.accept_ride_request(uuid),
   public.advance_trip(uuid, public.trip_status, text),
   public.cancel_trip(uuid, text),
