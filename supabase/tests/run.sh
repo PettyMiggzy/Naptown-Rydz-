@@ -8,4 +8,4 @@ createdb "$DB"
 trap 'dropdb --if-exists "$DB"' EXIT
 psql -q -o /dev/null -v ON_ERROR_STOP=1 -d "$DB" -f tests/00_supabase_stub.sql
 for f in migrations/*.sql; do psql -q -o /dev/null -v ON_ERROR_STOP=1 -d "$DB" -f "$f"; done
-psql -q -o /dev/null -v ON_ERROR_STOP=1 -d "$DB" -f tests/10_trip_lifecycle.sql "${@}"
+for f in tests/[1-9]*.sql; do psql -q -o /dev/null -v ON_ERROR_STOP=1 -d "$DB" -f "$f"; done

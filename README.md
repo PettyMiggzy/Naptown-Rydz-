@@ -41,6 +41,12 @@ app.config.ts           Expo config incl. background location permissions
 - **Safety.** A 4-digit pickup PIN that only the rider can read is required to start the
   trip (5 attempts). An intoxication report suspends the driver immediately (zero
   tolerance). There is a public share-trip link, an in-app waybill and two-way ratings.
+- **Driver-paid screening.** The driver uploads documents for free, then pays a one-time
+  screening fee ($45 default) through Stripe. The `stripe-webhook` function marks it paid
+  (idempotently) and sends a Checkr-hosted invitation, which collects the FCRA consent, SSN and
+  DOB, so we never handle them. `checkr-webhook` records the result. A `consider` result
+  always goes to a human. Optional credit-back: after N completed rides (default 10) a
+  `driver_credits` row is created, to be paid as a Stripe transfer.
 - **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a
   `driver_subscription_required` switch exist for a later monthly membership.
 
@@ -55,6 +61,18 @@ app.config.ts           Expo config incl. background location permissions
 | Request expiry | 15 min |
 | Personal insurance required | yes |
 
+## Edge Functions
+
+| Function | Auth | Purpose |
+|---|---|---|
+| `screening-checkout` | user JWT | Creates the screening-fee PaymentIntent for PaymentSheet |
+| `stripe-webhook` | Stripe signature | Marks screening paid, sends Checkr invitation (retries self-heal) |
+| `checkr-webhook` | Checkr signature | Records clear / consider / suspended / failed |
+
+Secrets (`supabase secrets set ...`): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`CHECKR_API_KEY`, optional `CHECKR_API_BASE` (use `https://api.checkr-staging.com/v1` while
+testing). Set `platform_config.checkr_package` to your Checkr package slug.
+
 ## Running
 
 ```bash
@@ -64,6 +82,8 @@ npm run typecheck
 npm test                      # src/core unit tests
 # DB tests need a local Postgres 16 + PostGIS 3:
 PGHOST=... PGPORT=... PGUSER=postgres npm run test:db
+# Edge Function type-check + tests (Deno 2):
+cd supabase/functions && deno check --no-config */index.ts && deno test --no-config --allow-env _shared/
 ```
 
 The app needs a development build (`npx expo run:android` or an EAS dev build). Expo Go
@@ -80,8 +100,12 @@ Then schedule `select public.close_stale_sessions();` every few minutes with pg_
 
 ## Not built yet
 
-- Edge Functions: Google Directions quote, Stripe (PaymentIntent on accept, capture on
-  `CAPTURE_PENDING`, Connect onboarding, Billing webhooks), Checkr webhook, Stripe Identity.
+- Edge Functions: Google Directions quote, trip payments (PaymentIntent on accept, capture
+  on `CAPTURE_PENDING`), Connect onboarding, Billing webhooks, paying `driver_credits`,
+  Stripe Identity.
+- Screening fee: decide whether a driver who fails the check is refunded (currently
+  non-refundable, as stated on the charge), and confirm with counsel that charging applicants
+  is allowed in Indiana.
 - Realtime Broadcast channel authorization for live driver position (`trip:<id>`).
 - Every real screen (auth, request flow with Places, bid board list/map, trip, waybill,
   receipt). Visual assets will be generated with Scenario.

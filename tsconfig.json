@@ -4,5 +4,5 @@
     "strict": true
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules", "src/core/**/*.test.ts"]
+  "exclude": ["node_modules", "src/core/**/*.test.ts", "supabase/functions"]
 }
