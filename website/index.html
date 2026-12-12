@@ -47,18 +47,27 @@
   <!-- HERO -->
   <section class="hero">
     <div class="hero-media"><img src="/assets/img/hero.webp" alt="" fetchpriority="high"></div>
-    <div class="wrap hero-inner">
-      <span class="eyebrow reveal">Name-your-price rideshare</span>
-      <h1 class="reveal d1">You name the price<span class="hl">.</span></h1>
-      <p class="lede reveal d2">Post where you're going and what you'll pay. Nearby drivers take the offers they like. No surge, no algorithm deciding what you're worth — and you see exactly what your driver keeps.</p>
-      <div class="hero-actions reveal d3">
-        <a class="btn btn-primary" href="#fare">Try the fare split <span class="arrow">→</span></a>
-        <a class="btn btn-ghost" href="/drive">I want to drive</a>
+    <div class="wrap hero-inner hero-grid">
+      <div>
+        <span class="eyebrow reveal">Name-your-price rideshare</span>
+        <h1 class="reveal d1">You name the price<span class="hl">.</span></h1>
+        <p class="lede reveal d2">Post where you're going and what you'll pay. Nearby drivers take the offers they like. No surge, no algorithm deciding what you're worth — and you see exactly what your driver keeps.</p>
+        <div class="hero-actions reveal d3">
+          <a class="btn btn-primary" href="#demo">See it work <span class="arrow">→</span></a>
+          <a class="btn btn-ghost" href="/drive">I want to drive</a>
+        </div>
+        <div class="hero-meta reveal d3">
+          <span><i class="pulse" aria-hidden="true"></i><b>Launching statewide in Indiana</b></span>
+          <span>iPhone &amp; Android</span>
+          <span>Other states: join the waitlist in the app</span>
+        </div>
       </div>
-      <div class="hero-meta reveal d3">
-        <span><i class="pulse" aria-hidden="true"></i><b>Launching statewide in Indiana</b></span>
-        <span>iPhone &amp; Android</span>
-        <span>Other states: join the waitlist in the app</span>
+      <div class="hero-device reveal d2" aria-hidden="true">
+        <div class="device mini">
+          <div class="device-top"><b>Ride board</b><span class="status"><i class="pulse"></i>Online</span></div>
+          <div class="device-screen" data-board="mini"></div>
+          <p class="device-foot">Sample rides around Indianapolis. Real pricing math.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -71,8 +80,38 @@
     </div>
   </div>
 
+  <!-- LIVE DEMO -->
+  <section class="section" id="demo">
+    <div class="wrap">
+      <div class="section-head center">
+        <span class="eyebrow reveal">See it work</span>
+        <h2 class="reveal d1">Post an offer. <span class="hl">Watch it get taken.</span></h2>
+        <p class="lede reveal d2">This is a working demo of both sides of Crüz. Set your price as the rider, post it, then play the driver and accept it.</p>
+      </div>
+      <div class="demo reveal" data-demo>
+        <div class="demo-col">
+          <span class="demo-label"><b>1</b> · The rider's phone</span>
+          <div class="device">
+            <div class="device-top"><b>Request a ride</b><span>Crüz</span></div>
+            <div class="rider-screen" data-rider></div>
+          </div>
+        </div>
+        <div class="demo-arrow" aria-hidden="true">→</div>
+        <div class="demo-col">
+          <span class="demo-label"><b>2</b> · A driver's board</span>
+          <div class="device">
+            <div class="device-top"><b>Ride board</b><span class="status"><i class="pulse"></i>Online</span></div>
+            <div class="device-screen" data-board aria-live="polite"></div>
+            <p class="device-foot">Net = offer minus card fees, insurance miles and the $3 booking fee, plus any tip. Passing on a ride never counts against a driver.</p>
+          </div>
+        </div>
+      </div>
+      <p class="demo-note">Demo with sample rides. Prices use our launch defaults; the app shows live numbers for your state.</p>
+    </div>
+  </section>
+
   <!-- HOW IT WORKS -->
-  <section class="section" id="how">
+  <section class="section alt" id="how">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow reveal">How it works</span>
@@ -96,7 +135,7 @@
   </section>
 
   <!-- FARE CALCULATOR -->
-  <section class="section alt" id="fare">
+  <section class="section" id="fare">
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow reveal">The fare split</span>
@@ -140,7 +179,7 @@
   </section>
 
   <!-- VERSUS -->
-  <section class="section">
+  <section class="section alt">
     <div class="wrap">
       <div class="section-head center">
         <span class="eyebrow reveal">Why it's different</span>
@@ -170,7 +209,7 @@
   </section>
 
   <!-- RIDERS -->
-  <section class="section alt">
+  <section class="section">
     <div class="wrap split">
       <div class="split-media reveal">
         <img src="/assets/img/rider.webp" alt="A passenger buckling up in the back seat of a car at dusk" loading="lazy">
@@ -190,7 +229,7 @@
   </section>
 
   <!-- DRIVERS -->
-  <section class="section">
+  <section class="section alt">
     <div class="wrap split flip">
       <div class="split-media reveal">
         <img src="/assets/img/driver.webp" alt="A rideshare driver behind the wheel at night" loading="lazy">
@@ -207,14 +246,16 @@
     </div>
   </section>
 
-  <!-- STATS -->
-  <section class="section alt">
+  <!-- PROMISES -->
+  <section class="section amber">
     <div class="wrap">
-      <div class="stats">
-        <div class="stat reveal"><b>0<em>×</em></b><span>Surge multiplier. Ever.</span></div>
-        <div class="stat reveal d1"><b>100<em>%</em></b><span>Of tips to the driver</span></div>
-        <div class="stat reveal d2"><b>4<em>-digit</em></b><span>PIN required to start every trip</span></div>
-        <div class="stat reveal d3"><b>2<em>-way</em></b><span>Ratings — drivers rate riders too</span></div>
+      <span class="eyebrow reveal">The numbers that don't move</span>
+      <h2 class="reveal d1">Four promises. No fine print.</h2>
+      <div class="promises">
+        <div class="promise reveal"><b>0</b><span>Surge pricing. Not at 2 a.m., not in the rain, not ever.</span></div>
+        <div class="promise reveal d1"><b>$3</b><span>Flat booking fee per ride. That's our whole cut.</span></div>
+        <div class="promise reveal d2"><b>100%</b><span>Of every tip goes to the driver.</span></div>
+        <div class="promise reveal d3"><b>4</b><span>Digit PIN on every pickup, so you never get in the wrong car.</span></div>
       </div>
     </div>
   </section>
