@@ -1,13 +1,14 @@
 // The ONE place the product name and look live. Renaming the app = editing this file
 // (plus the native identifiers read by app.config.ts).
 export const BRAND = {
-  name: 'SlideThru', // working name — not final
-  slug: 'slidethru',
-  scheme: 'slidethru',
-  bundleId: 'com.slidethru.app',
-  merchantId: 'merchant.com.slidethru',
+  name: 'Crüz', // display name; identifiers below must stay plain ASCII
+  slug: 'gocruz',
+  scheme: 'gocruz',
+  bundleId: 'app.gocruz', // reverse of gocruz.app; iOS bundle ID and Android package
+  merchantId: 'merchant.app.gocruz',
   tagline: 'Name your price. Get a ride.',
-  supportEmail: 'support@example.com', // placeholder until a domain is bought
+  website: 'https://gocruz.app',
+  supportEmail: 'support@gocruz.app',
 } as const;
 
 export const colors = {

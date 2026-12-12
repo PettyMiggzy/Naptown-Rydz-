@@ -1,4 +1,7 @@
-# SlideThru (working name, rename pending — the name lives in `src/brand.ts`)
+# Crüz — [gocruz.app](https://gocruz.app)
+
+The name lives in `src/brand.ts` (display name "Crüz"; identifiers `app.gocruz`, scheme `gocruz://`).
+The marketing site, privacy policy and terms are in `website/` (Vercel: preset Other, root directory `website`).
 
 Name-your-price rideshare for the United States (iOS + Android, one Expo codebase), launching
 statewide in Indiana first. Riders post pickup, destination and an offer; nearby approved
@@ -160,7 +163,7 @@ reclaimed after 5 min. A crash or Stripe outage delays money but can never doubl
 
 ## Setting up Stripe (when you're ready)
 
-1. In the Stripe dashboard, create a **separate account** for Naptown Rydz (account name, top
+1. In the Stripe dashboard, create a **separate account** for Crüz (account name, top
    left, then **New account**). You can sign up as an individual. Stay in **test mode**.
 2. Turn on **Connect** and choose **Express** accounts.
 3. Add two webhook endpoints, both pointing to
@@ -177,7 +180,7 @@ reclaimed after 5 min. A crash or Stripe outage delays money but can never doubl
 | `STRIPE_WEBHOOK_SECRET` | signing secret of the "your account" endpoint |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | signing secret of the "connected accounts" endpoint |
 | `STRIPE_MOBILE_API_VERSION` | API version the `@stripe/stripe-react-native` SDK expects (check its docs) |
-| `CONNECT_RETURN_URL` / `CONNECT_REFRESH_URL` | https pages that redirect back into the app |
+| `CONNECT_RETURN_URL` / `CONNECT_REFRESH_URL` | `https://gocruz.app/connect/return` / `https://gocruz.app/connect/refresh` (in `website/connect/`, they redirect to `gocruz://onboarding`) |
 | `PAYMENT_WORKER_SECRET` | any long random string |
 | `CHECKR_API_KEY`, optional `CHECKR_API_BASE` | staging: `https://api.checkr-staging.com/v1` |
 

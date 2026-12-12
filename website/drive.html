@@ -76,22 +76,36 @@
       <div class="section-head">
         <span class="eyebrow reveal">The money</span>
         <h2 class="reveal d1">Know your take-home <span class="hl">before</span> you accept.</h2>
-        <p class="lede reveal d2">Your pay is the fare minus three things, all shown on the ride card: rideshare insurance at cost, card processing, and our flat booking fee. Here's what that looks like at launch defaults.</p>
+        <p class="lede reveal d2">Every fare splits four ways, and the ride card shows all four before you accept. Only one of them is ours: a flat $3.00 booking fee. Insurance goes to the insurer at cost, and card fees go to Stripe.</p>
       </div>
 
       <div class="doc reveal" style="max-width:none">
+        <h3>At the suggested offer</h3>
         <table>
           <thead>
-            <tr><th>Trip</th><th>Lowest offer allowed</th><th>You keep</th><th>Suggested offer</th><th>You keep</th></tr>
+            <tr><th>Trip</th><th>Rider pays</th><th>Insurance<br><small>to the insurer, at cost</small></th><th>Card fees<br><small>to Stripe</small></th><th>Crüz fee<br><small>share of fare</small></th><th>You keep</th></tr>
           </thead>
           <tbody>
-            <tr><td>3 mi</td><td>$8.90</td><td><strong>$4.50</strong></td><td>$10.44</td><td><strong>$6.00</strong></td></tr>
-            <tr><td>8 mi</td><td>$15.18</td><td><strong>$9.20</strong></td><td>$17.24</td><td><strong>$11.20</strong></td></tr>
-            <tr><td>15 mi</td><td>$25.49</td><td><strong>$17.25</strong></td><td>$29.35</td><td><strong>$21.00</strong></td></tr>
-            <tr><td>25 mi</td><td>$40.22</td><td><strong>$28.75</strong></td><td>$46.65</td><td><strong>$35.00</strong></td></tr>
+            <tr><td>3 mi</td><td>$10.44</td><td>$0.84</td><td>$0.60</td><td>$3.00 <small>(29%)</small></td><td><strong>$6.00</strong></td></tr>
+            <tr><td>8 mi</td><td>$17.24</td><td>$2.24</td><td>$0.80</td><td>$3.00 <small>(17%)</small></td><td><strong>$11.20</strong></td></tr>
+            <tr><td>15 mi</td><td>$29.35</td><td>$4.20</td><td>$1.15</td><td>$3.00 <small>(10%)</small></td><td><strong>$21.00</strong></td></tr>
+            <tr><td>25 mi</td><td>$46.65</td><td>$7.00</td><td>$1.65</td><td>$3.00 <small>(6%)</small></td><td><strong>$35.00</strong></td></tr>
           </tbody>
         </table>
-        <p style="color:var(--mute);font-size:14px">Before tips. The floor guarantees at least $4.50 or $1.15 per trip mile, whichever is more; suggested offers aim for $1.40 per mile. Insurance is charged on your actual GPS miles, including the drive to the pickup, so your final number can be a little lower on long pickups. Launch defaults; your state's numbers show in the app.</p>
+
+        <h3>At the lowest offer allowed</h3>
+        <table>
+          <thead>
+            <tr><th>Trip</th><th>Rider pays</th><th>Insurance</th><th>Card fees</th><th>Crüz fee</th><th>You keep</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>3 mi</td><td>$8.90</td><td>$0.84</td><td>$0.56</td><td>$3.00 <small>(34%)</small></td><td><strong>$4.50</strong></td></tr>
+            <tr><td>8 mi</td><td>$15.18</td><td>$2.24</td><td>$0.74</td><td>$3.00 <small>(20%)</small></td><td><strong>$9.20</strong></td></tr>
+            <tr><td>15 mi</td><td>$25.49</td><td>$4.20</td><td>$1.04</td><td>$3.00 <small>(12%)</small></td><td><strong>$17.25</strong></td></tr>
+            <tr><td>25 mi</td><td>$40.22</td><td>$7.00</td><td>$1.47</td><td>$3.00 <small>(7%)</small></td><td><strong>$28.75</strong></td></tr>
+          </tbody>
+        </table>
+        <p style="color:var(--mute);font-size:14px">Before tips, which are 100% yours. Our fee never changes with the fare: when a rider offers more, you keep everything above it except the ~2.9% card fee. The lowest offer guarantees you at least $4.50 or $1.15 per trip mile, whichever is more; suggested offers aim for $1.40 per mile. Insurance is $0.28 per mile and is charged on your actual GPS miles, including the drive to the pickup, so your final number can be a little lower on long pickups. Launch defaults; your state's numbers show in the app.</p>
       </div>
 
       <div class="stats" style="margin-top:46px">

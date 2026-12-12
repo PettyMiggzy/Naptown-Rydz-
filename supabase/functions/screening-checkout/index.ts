@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
       currency: 'usd',
       customer: customerId,
       automatic_payment_methods: { enabled: true },
-      description: `${Deno.env.get('APP_NAME') ?? 'SlideThru'} driver safety & background screening (one-time, non-refundable)`,
+      description: `${Deno.env.get('APP_NAME') ?? 'Crüz'} driver safety & background screening (one-time, non-refundable)`,
       receipt_email: user.email,
       metadata: { purpose: 'driver_screening', driver_id: user.id },
     },

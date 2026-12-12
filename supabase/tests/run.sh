@@ -3,7 +3,7 @@
 # Usage: PGHOST=... PGPORT=... PGUSER=postgres supabase/tests/run.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-DB=naptown_test_$$
+DB=gocruz_test_$$
 createdb "$DB"
 trap 'dropdb --if-exists "$DB"' EXIT
 psql -q -o /dev/null -v ON_ERROR_STOP=1 -d "$DB" -f tests/00_supabase_stub.sql

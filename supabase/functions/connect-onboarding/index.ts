@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
     return json(200, { url: login.url, kind: 'dashboard' });
   }
 
-  // Stripe requires https URLs; host tiny pages that redirect into the app (naptownrydz://...).
+  // Stripe requires https URLs: CONNECT_RETURN_URL / CONNECT_REFRESH_URL point at
+  // https://gocruz.app/connect/return and /connect/refresh, which redirect into the app (gocruz://...).
   const link = await stripe.accountLinks.create({
     account: accountId,
     type: 'account_onboarding',

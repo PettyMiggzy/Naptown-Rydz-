@@ -4,8 +4,8 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { supabase } from './supabase';
 
-export const DRIVER_LOCATION_TASK = 'naptown-driver-location';
-const QUEUE_KEY = 'naptown.locationQueue';
+export const DRIVER_LOCATION_TASK = 'gocruz-driver-location';
+const QUEUE_KEY = 'gocruz.locationQueue';
 const MAX_QUEUE = 2000; // ~3 hours at 5 s; oldest dropped beyond this
 const MAX_BATCH = 200; // server limit per ingest_location call
 

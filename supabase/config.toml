@@ -1,5 +1,5 @@
 # Partial Supabase CLI config: only what differs from defaults.
-project_id = "slidethru"
+project_id = "gocruz"
 
 [functions.stripe-webhook]
 verify_jwt = false
