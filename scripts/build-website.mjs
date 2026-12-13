@@ -124,7 +124,7 @@ const ctaBand = (title = 'Name your price. <span class="hl">Get a ride.</span>',
 
 // ---------- Cities ----------
 const CITIES = [
-  { slug: 'indianapolis', name: 'Indianapolis', short: 'Indianapolis', img: 'monument-circle', alt: 'Monument Circle in downtown Indianapolis at dusk',
+  { slug: 'indianapolis', name: 'Indianapolis', short: 'Indianapolis', img: 'monument-circle', alt: 'Aerial view of Monument Circle in downtown Indianapolis',
     h1: 'Name your price. <em>Ride Indy.</em>', lede: 'From Mass Ave to Broad Ripple to a Colts Sunday at Lucas Oil, Crüz lets you set the fare for every ride in Indianapolis. No surge after the game, no mystery price at 2 a.m.',
     routes: [['Downtown', 'Indianapolis Airport (IND)', 16], ['Broad Ripple', 'Downtown', 7.4], ['Fountain Square', 'Mass Ave', 2], ['Butler University', 'Lucas Oil Stadium', 6.5], ['Carmel Arts & Design District', 'Downtown', 17], ['Fishers', 'Downtown', 20]],
     places: ['Mass Ave', 'Fountain Square', 'Broad Ripple', 'Irvington', 'Fletcher Place', 'Meridian-Kessler', 'Butler-Tarkington', 'Herron-Morton', 'Lockerbie', 'Speedway', 'Garfield Park', 'Castleton'],
@@ -322,7 +322,7 @@ function home() {
 
 <main id="main">
 
-  <!-- HERO: the Indianapolis skyline, with Crüz fare tags riding the bridge -->
+  <!-- HERO: real drone footage of downtown Indianapolis (Adobe Stock 753370918), with Crüz offer pins over the city -->
   <section class="cine" data-cine aria-labelledby="hero-title">
     <div class="cine-media">
       <img src="/assets/img/hero-poster-1280.webp" srcset="/assets/img/hero-poster-640.webp 640w, /assets/img/hero-poster-1280.webp 1280w, /assets/img/hero-poster-1920.webp 1920w" sizes="100vw" width="1920" height="1068" alt="The Indianapolis skyline at dusk, with traffic crossing a bridge in the foreground" fetchpriority="high">

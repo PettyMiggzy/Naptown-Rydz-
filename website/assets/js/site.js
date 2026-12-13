@@ -285,7 +285,7 @@
     const media = cine.querySelector('.cine-media');
     const video = media.querySelector('video');
     const stage = cine.querySelector('.cine-stage');
-    const VW = 1920, VH = 1068, POSX = 0.58, POSY = 0.5;
+    const VW = 1920, VH = 1080, POSX = 0.58, POSY = 0.5;
     if (video && !reduce && !saveData) {
       const src = innerWidth < 900 ? video.dataset.srcSm : video.dataset.src;
       video.src = src;
@@ -300,60 +300,72 @@
     };
     fit(); addEventListener('resize', fit, { passive: true });
 
-    // Two bridge lanes in video space (fractions of the frame), measured from the footage.
-    const LANES = [
-      { dir: 1, y0: 0.770, y1: 0.757 },
-      { dir: -1, y0: 0.782, y1: 0.769 },
-    ];
+    // Offer pins over the city, placed in video space (fractions of the frame) on rooftops and
+    // streets below the skyline. Each pin plays one ride: offer -> accepted -> what the driver keeps,
+    // then fades and reappears somewhere else.
+    const SPOTS_XY = [[0.62, 0.58], [0.80, 0.66], [0.70, 0.78], [0.88, 0.52], [0.55, 0.70], [0.93, 0.74], [0.75, 0.47], [0.60, 0.86]];
     const SPOTS = [['Mass Ave', 'Fountain Sq', 2.1], ['Broad Ripple', 'Downtown', 7.4], ['Butler', 'Lucas Oil', 6.5], ['Downtown', 'IND', 16.2], ['Irvington', 'Mass Ave', 5.4], ['Speedway', 'Downtown', 6.8], ['Carmel', 'Downtown', 17.1]];
     const icon = '/icon-192.png';
+    const LIFE = 9; // seconds per pin
     const marks = [];
-    const make = (i, initial) => {
-      const lane = LANES[i % 2];
-      const el = document.createElement('div');
-      const slim = i % 3 === 2;
-      el.className = 'mk' + (slim ? ' slim' : '') + (i % 2 ? ' hi' : '');
-      el.innerHTML = '<i class="mk-car"></i><i class="mk-stem"></i><div class="mk-pin"><img src="' + icon + '" alt=""><b></b><small></small></div>';
-      stage.appendChild(el);
-      const m = { el, lane, slim, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
-      reset(m, initial ? Math.random() : 0);
-      marks.push(m);
+    const used = new Set();
+    const pickSpot = () => {
+      const free = SPOTS_XY.map((_, i) => i).filter((i) => !used.has(i));
+      const i = free[Math.floor(Math.random() * free.length)];
+      used.add(i);
+      return i;
     };
     const label = (m, b, s, ok) => {
       m.b.textContent = b; m.s.textContent = s; m.s.className = ok ? 'ok' : '';
       m.pin.classList.remove('pop'); void m.pin.offsetWidth; m.pin.classList.add('pop');
     };
-    function reset(m, at) {
+    function reset(m, age) {
+      if (m.spot != null) used.delete(m.spot);
+      m.spot = pickSpot();
       const [from, to, mi] = SPOTS[Math.floor(Math.random() * SPOTS.length)];
       const offer = half(suggested(mi) * (0.95 + Math.random() * 0.25));
       m.trip = { from, to, mi, offer, keep: keeps(offer, mi, 1.1) };
-      m.t = at; m.phase = 0;
-      if (!m.slim) label(m, usd(offer), 'OFFER');
+      m.age = age; m.phase = -1;
     }
     const place = (m) => {
-      const x = m.lane.dir > 0 ? m.t : 1 - m.t;
-      const y = m.lane.y0 + (m.lane.y1 - m.lane.y0) * x;
+      const [x, y] = SPOTS_XY[m.spot];
       m.el.style.transform = 'translate(' + (x * VW * S).toFixed(1) + 'px,' + (y * VH * S).toFixed(1) + 'px)';
-      // Fade tags out where the headline sits (left side on wide screens) and near the edges.
+      // Keep pins off the headline (left side on wide screens) and inside the frame.
       const sx = (x * VW * S + parseFloat(stage.style.left || 0)) / W;
       const clear = W > 900 ? 0.5 : 0;
-      m.el.style.opacity = Math.max(0, Math.min(1, (sx - clear) / 0.06, (1.02 - sx) / 0.06)).toFixed(2);
+      const edge = Math.max(0, Math.min(1, (sx - clear) / 0.06, (1.02 - sx) / 0.06));
+      const life = Math.max(0, Math.min(1, m.age / 0.5, (LIFE - m.age) / 0.6));
+      m.el.style.opacity = (edge * life).toFixed(2);
     };
-    for (let i = 0; i < 5; i++) make(i, true);
-    // Space markers evenly along their lane and give each lane one speed, so tags never pile up.
-    marks.forEach((m, i) => { const k = Math.floor(i / 2); m.t = (k / 3) + (i % 2) * 0.17; m.lane.speed = m.lane.speed || 0.03 + (i % 2) * 0.006; });
-    marks.forEach(place);
+    const tick = (m) => {
+      const ph = m.age < 3 ? 0 : m.age < 6 ? 1 : 2;
+      if (ph === m.phase || m.slim) return;
+      m.phase = ph;
+      if (ph === 0) label(m, usd(m.trip.offer), 'OFFER');
+      else if (ph === 1) label(m, 'Accepted', '✓ ' + m.trip.to.toUpperCase(), true);
+      else label(m, usd(m.trip.keep), 'DRIVER KEEPS');
+    };
+    for (let i = 0; i < 4; i++) {
+      const el = document.createElement('div');
+      const slim = i === 3;
+      el.className = 'mk' + (slim ? ' slim' : '') + (i % 2 ? ' hi' : '');
+      el.innerHTML = '<i class="mk-car"></i><i class="mk-stem"></i><div class="mk-pin"><img src="' + icon + '" alt=""><b></b><small></small></div>';
+      stage.appendChild(el);
+      const m = { el, slim, spot: null, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
+      // Stagger the pins so they never change at the same moment.
+      reset(m, reduce ? 1 : -i * (LIFE / 4));
+      marks.push(m);
+    }
+    marks.forEach((m) => { if (m.age >= 0) tick(m); place(m); });
+    addEventListener('resize', () => marks.forEach(place), { passive: true });
     if (!reduce) {
       let last = 0, raf = 0, live = false;
       const step = (ts) => {
         const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
         for (const m of marks) {
-          m.t += m.lane.speed * dt;
-          if (!m.slim) {
-            if (m.phase === 0 && m.t > 0.34) { m.phase = 1; label(m, 'Accepted', '✓ ' + m.trip.to.toUpperCase(), true); }
-            else if (m.phase === 1 && m.t > 0.62) { m.phase = 2; label(m, usd(m.trip.keep), 'DRIVER KEEPS'); }
-          }
-          if (m.t > 1.08) reset(m, m.t - 1.16);
+          m.age += dt;
+          if (m.age >= LIFE) reset(m, 0);
+          if (m.age >= 0) tick(m);
           place(m);
         }
         raf = requestAnimationFrame(step);
