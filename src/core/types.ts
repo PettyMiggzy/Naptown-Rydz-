@@ -12,7 +12,10 @@ export type TncPeriod = 1 | 2 | 3;
 
 /** Mirrors the pricing columns of public.platform_config. */
 export interface PricingConfig {
+  /** Most Crüz takes on one ride: the fee is min(this, base + per mile x est. miles). */
   platformProfitCents: number;
+  platformFeeBaseCents: number;
+  platformFeePerMileCents: number;
   driverMinCents: number;
   driverMinPerMileCents: number;
   driverSuggestedPerMileCents: number;
@@ -26,10 +29,12 @@ export interface PricingConfig {
 
 export const DEFAULT_PRICING: PricingConfig = {
   platformProfitCents: 300,
+  platformFeeBaseCents: 75,
+  platformFeePerMileCents: 25,
   driverMinCents: 450,
   driverMinPerMileCents: 115,
-  driverSuggestedPerMileCents: 140,
-  suggestedMinBumpCents: 150,
+  driverSuggestedPerMileCents: 125,
+  suggestedMinBumpCents: 100,
   insuranceRateCentsPerMile: 28,
   processingFeeBps: 290,
   processingFeeFixedCents: 30,

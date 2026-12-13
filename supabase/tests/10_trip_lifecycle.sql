@@ -102,9 +102,9 @@ select _set_rider_payment_method(:'rider2', 'pm_card_visa2', 'visa •••• 
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'rider', false);
-select tests.ok(min_bid_floor_cents(2.5) = 875 and min_bid_floor_cents(2.5, 'US-IN') = 875,
-                'floor = gross_up(450 pay + 70 insurance + 300 profit)');
-select tests.ok(suggested_bid_cents(2.5) > 875, 'suggested above floor');
+select tests.ok(min_bid_floor_cents(2.5) = 709 and min_bid_floor_cents(2.5, 'US-IN') = 709,
+                'floor = gross_up(450 pay + 70 insurance + 138 fee (75c + 25c x 2.5 mi))');
+select tests.ok(suggested_bid_cents(2.5) > 709, 'suggested above floor');
 select tests.ok((select (b ->> 'driver_net_cents')::int + (b ->> 'processing_fee_cents')::int
                       + (b ->> 'insurance_fee_cents')::int + (b ->> 'platform_profit_cents')::int = 2800
                    from fare_breakdown(2800, 14) b), 'fare breakdown sums to fare');
@@ -120,7 +120,7 @@ select tests.ok((select count(*) from ride_requests) = 0, 'drivers cannot read r
 select tests.ok((select count(*) from ride_board()) = 1, 'request on board');
 select tests.ok((select pickup_miles = 1.0 from ride_board()), 'live position ignores inaccurate/stale fixes');
 select tests.ok((select approx_pickup_lat = 39.78 and can_accept and miles_to_unlock = 0
-                     and est_driver_net_cents = 1500 - (44 + 30) - 300 - ceil((2.5 + 1.0400) * 28)
+                     and est_driver_net_cents = 1500 - (44 + 30) - 138 - ceil((2.5 + 1.0400) * 28)
                    from ride_board()), 'pickup approximate; nearby ride unlocked; net of all fees');
 
 -- A ride 20+ miles away shows on the board but can't be accepted.

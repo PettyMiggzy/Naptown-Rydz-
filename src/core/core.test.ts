@@ -1,5 +1,5 @@
 import {
-  minBidFloorCents, suggestedBidCents, fareBreakdown, isBidAcceptable, insuranceFeeCents,
+  minBidFloorCents, suggestedBidCents, fareBreakdown, isBidAcceptable, insuranceFeeCents, platformFeeCents,
   processingFeeCents, grossUpCents, driverFloorPayCents,
   canTransition, nextStatuses, periodForStatus, milesByPeriod, haversineMeters,
   DEFAULT_PRICING, type GpsPoint,
@@ -21,12 +21,26 @@ describe('pricing (driver-first)', () => {
       expect(t - 1 - processingFeeCents(t - 1)).toBeLessThan(net);
     }
   });
-  it('floor protects driver minimum, insurance and platform profit', () => {
-    // 2.5 mi: pay 450 + insurance 70 + profit 300 = 820 -> grossed up to 875 (875 - 25 - 30 = 820)
-    expect(minBidFloorCents(2.5)).toBe(875);
-    const b = fareBreakdown(875, 2.5);
-    expect(b.driverNetCents).toBeGreaterThanOrEqual(450);
-    expect(b.platformProfitCents).toBe(300);
+  it('floor protects driver minimum, insurance and the Crüz fee', () => {
+    // 2.5 mi: pay 450 + insurance 70 + fee (75 + 63) 138 = 658 -> grossed up to 709 (709 - 51 card = 658)
+    expect(minBidFloorCents(2.5)).toBe(709);
+    const b = fareBreakdown(709, 2.5);
+    expect(b.driverNetCents).toBe(450);
+    expect(b.platformProfitCents).toBe(138);
+  });
+  it('scales the Crüz fee with distance and caps it at $3', () => {
+    expect(platformFeeCents(0)).toBe(75);
+    expect(platformFeeCents(2)).toBe(125);
+    expect(platformFeeCents(5)).toBe(200);
+    expect(platformFeeCents(9)).toBe(300);
+    expect(platformFeeCents(40)).toBe(300);
+    // Always covers the 50 points (50c) a ride earns.
+    for (const mi of [0, 0.5, 3, 12]) expect(platformFeeCents(mi)).toBeGreaterThanOrEqual(50);
+  });
+  it('keeps the driver floor at $1.15/mi and suggests $1.25/mi', () => {
+    expect(driverFloorPayCents(16)).toBe(1840);
+    expect(suggestedBidCents(16)).toBe(2861);
+    expect(minBidFloorCents(6.4)).toBe(1216);
   });
   it('suggested bid sits above the floor', () => {
     for (const mi of [0.5, 2, 7, 14, 30]) expect(suggestedBidCents(mi)).toBeGreaterThan(minBidFloorCents(mi));
@@ -45,12 +59,12 @@ describe('pricing (driver-first)', () => {
   it('rejects bad miles and non-integer bids', () => {
     expect(() => minBidFloorCents(-1)).toThrow(RangeError);
     expect(() => minBidFloorCents(NaN)).toThrow(RangeError);
-    expect(isBidAcceptable(875, 2.5)).toBe(true);
-    expect(isBidAcceptable(874, 2.5)).toBe(false);
+    expect(isBidAcceptable(709, 2.5)).toBe(true);
+    expect(isBidAcceptable(708, 2.5)).toBe(false);
     expect(isBidAcceptable(800.5, 2.5)).toBe(false);
   });
   it('respects a custom config', () => {
-    expect(minBidFloorCents(0, { ...DEFAULT_PRICING, processingFeeBps: 0, processingFeeFixedCents: 0 })).toBe(450 + 300);
+    expect(minBidFloorCents(0, { ...DEFAULT_PRICING, processingFeeBps: 0, processingFeeFixedCents: 0 })).toBe(450 + 75);
   });
 });
 

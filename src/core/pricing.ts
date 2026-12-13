@@ -5,8 +5,9 @@ import { DEFAULT_PRICING, type PricingConfig } from './types';
  * is authoritative; this lets the UI show the same numbers). All math is integer cents.
  *
  *   driver floor pay = max(driverMin, ceil(miles x driverMinPerMile))
- *   floor bid        = grossUp(driver floor pay + insurance(miles) + platform profit)
- *   suggested bid    = grossUp(max(floor pay + bump, ceil(miles x suggestedPerMile)) + insurance + profit)
+ *   Crüz fee         = min(cap $3, 75c + 25c x miles)
+ *   floor bid        = grossUp(driver floor pay + insurance(miles) + Crüz fee)
+ *   suggested bid    = grossUp(max(floor pay + bump, ceil(miles x suggestedPerMile)) + insurance + Crüz fee)
  *   grossUp(x)       = smallest total T with T - processingFee(T) >= x
  */
 
@@ -35,13 +36,18 @@ export function grossUpCents(netCents: number, cfg: PricingConfig = DEFAULT_PRIC
   return total;
 }
 
+/** The Crüz fee for a ride of `miles` (estimated): 75c + 25c/mi, never more than the cap. */
+export function platformFeeCents(miles: number, cfg: PricingConfig = DEFAULT_PRICING): number {
+  return Math.min(cfg.platformProfitCents, cfg.platformFeeBaseCents + Math.ceil(Math.max(0, miles) * cfg.platformFeePerMileCents - 1e-9));
+}
+
 export function driverFloorPayCents(miles: number, cfg: PricingConfig = DEFAULT_PRICING): number {
   assertMiles(miles);
   return Math.max(cfg.driverMinCents, Math.ceil(miles * cfg.driverMinPerMileCents - 1e-9));
 }
 
 export function minBidFloorCents(miles: number, cfg: PricingConfig = DEFAULT_PRICING): number {
-  return grossUpCents(driverFloorPayCents(miles, cfg) + insuranceFeeCents(miles, cfg) + cfg.platformProfitCents, cfg);
+  return grossUpCents(driverFloorPayCents(miles, cfg) + insuranceFeeCents(miles, cfg) + platformFeeCents(miles, cfg), cfg);
 }
 
 export function suggestedBidCents(miles: number, cfg: PricingConfig = DEFAULT_PRICING): number {
@@ -49,7 +55,7 @@ export function suggestedBidCents(miles: number, cfg: PricingConfig = DEFAULT_PR
     driverFloorPayCents(miles, cfg) + cfg.suggestedMinBumpCents,
     Math.ceil(miles * cfg.driverSuggestedPerMileCents - 1e-9),
   );
-  return grossUpCents(pay + insuranceFeeCents(miles, cfg) + cfg.platformProfitCents, cfg);
+  return grossUpCents(pay + insuranceFeeCents(miles, cfg) + platformFeeCents(miles, cfg), cfg);
 }
 
 export interface FareBreakdown {
@@ -67,12 +73,13 @@ export interface FareBreakdown {
 export function fareBreakdown(fareCents: number, billableMiles: number, cfg: PricingConfig = DEFAULT_PRICING): FareBreakdown {
   const processing = processingFeeCents(fareCents, cfg);
   const insurance = insuranceFeeCents(billableMiles, cfg);
+  const fee = platformFeeCents(billableMiles, cfg);
   return {
     fareCents,
     processingFeeCents: processing,
     insuranceFeeCents: insurance,
-    platformProfitCents: cfg.platformProfitCents,
-    driverNetCents: Math.max(0, fareCents - processing - insurance - cfg.platformProfitCents),
+    platformProfitCents: fee,
+    driverNetCents: Math.max(0, fareCents - processing - insurance - fee),
   };
 }
 
