@@ -219,6 +219,15 @@ the `payment-worker` job (which needs the Vault secret) is left to add.
 Optional, for lower latency: add a Database Webhook on `payment_jobs` INSERT that calls the
 worker with the same header.
 
+## Business metrics
+
+`metrics_daily` holds one row per Indiana-time day: signups, requests and fill rate, time to
+accept, offers passed or timed out, trips, miles, what riders paid, tips, driver earnings (also
+per online hour), the Crüz fee, points credits, driver rewards, Crüz net, repeat riders, ratings
+and active members. pg_cron refreshes today and yesterday every hour (`capture-metrics`).
+`select kpi_summary(7)` compares the last 7 days with the 7 before and adds all-time totals.
+Both are service-role only: riders and drivers can't read them.
+
 ## Running
 
 ```bash
