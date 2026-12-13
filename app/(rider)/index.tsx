@@ -9,6 +9,7 @@ import { currentFix, Fix } from '../../src/lib/geo';
 import { autocomplete, newSearchSession, placeDetail, Place, PlaceDetail, reverseGeocode, route, Route } from '../../src/lib/maps';
 import { supabase } from '../../src/lib/supabase';
 import { Banner, Button, Card, Chips, Field, H1, H2, P, Row, Screen, Spinner } from '../../src/ui';
+import { WheelchairAlternatives, WheelchairToggle } from '../../src/components/WheelchairAccess';
 
 interface Breakdown { fare_cents: number; processing_fee_cents: number; insurance_fee_cents: number; platform_profit_cents: number; driver_net_cents: number }
 interface Mkt { market_id: string | null; status: string; name?: string }
@@ -30,6 +31,7 @@ export default function RiderHome() {
   const [hasCard, setHasCard] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [wav, setWav] = useState(false);
   const searchSeq = useRef(0);
   // Google bills a search session (typing + pick) as one lookup; new session after each pick.
   const session = useRef(newSearchSession());
@@ -149,15 +151,20 @@ export default function RiderHome() {
         <P>{pickup?.address ?? 'Finding you…'}</P>
       </Card>
 
-      <Field label="Where to?" value={q} onChangeText={(t) => { setQ(t); if (drop) { setDrop(null); setTrip(null); setBr(null); } }} placeholder="Search a place or address" />
-      {hits.map((h) => (
+      <WheelchairToggle value={wav} onChange={setWav} />
+      {wav && pickup && (
+        <WheelchairAlternatives lat={pickup.lat} lng={pickup.lng} area={pickup.area} onUseRegular={() => setWav(false)} />
+      )}
+
+      {!wav && <Field label="Where to?" value={q} onChangeText={(t) => { setQ(t); if (drop) { setDrop(null); setTrip(null); setBr(null); } }} placeholder="Search a place or address" />}
+      {!wav && hits.map((h) => (
         <Pressable key={h.placeId} onPress={() => choose(h)} style={{ padding: 12, backgroundColor: colors.card, borderRadius: 10 }}>
           <Text style={{ color: colors.ink }}>{h.text}</Text>
         </Pressable>
       ))}
       {busy && !trip && <Spinner />}
 
-      {trip && (
+      {!wav && trip && (
         <Card>
           <H2>{miles(trip.miles)} · about {duration(trip.minutes)}</H2>
           <P dim>Set your price. Drivers see it and choose whether to take it.</P>
@@ -184,7 +191,7 @@ export default function RiderHome() {
         </Card>
       )}
 
-      {trip && <Button title={`Request ride · ${dollars(offer + tip)}`} onPress={post} busy={busy} disabled={!live || hasCard === null} />}
+      {!wav && trip && <Button title={`Request ride · ${dollars(offer + tip)}`} onPress={post} busy={busy} disabled={!live || hasCard === null} />}
       {hasCard === false && <Button title="Add a card" kind="secondary" onPress={() => router.push('/(rider)/card')} />}
     </Screen>
   );
