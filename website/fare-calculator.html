@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Rideshare fare calculator: see what your driver keeps | Crüz</title>
-  <meta name="description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a flat $3.">
+  <meta name="description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a Crüz fee that’s never more than $3.">
   <link rel="canonical" href="https://gocruz.app/fare-calculator">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="Crüz">
   <meta property="og:url" content="https://gocruz.app/fare-calculator">
   <meta property="og:title" content="Rideshare fare calculator: see what your driver keeps | Crüz">
-  <meta property="og:description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a flat $3.">
+  <meta property="og:description" content="Estimate a Crüz rideshare fare for any distance. See the lowest offer allowed, the suggested fare, and exactly how it splits between driver pay, insurance, card fees and a Crüz fee that’s never more than $3.">
   <meta property="og:image" content="https://gocruz.app/assets/img/og-indianapolis.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -85,7 +85,7 @@
             <li><i style="background:var(--amber)"></i><span>Driver pay (<span id="perMile">$0.00/mi</span>)</span><b id="lgDriver">$0.00</b></li>
             <li><i style="background:var(--teal)"></i><span>Rideshare insurance, at cost</span><b id="lgIns">$0.00</b></li>
             <li><i style="background:#6f747d"></i><span>Card processing</span><b id="lgProc">$0.00</b></li>
-            <li><i style="background:var(--ink)"></i><span>Crüz booking fee (flat)</span><b id="lgPlat">$0.00</b></li>
+            <li><i style="background:var(--ink)"></i><span>Crüz fee (75¢ + 25¢/mi, max $3)</span><b id="lgPlat">$0.00</b></li>
           </ul>
           <p class="calc-foot">Tips go 100% to your driver and aren’t shown here. Insurance uses actual miles at the end of the trip, so the final split can move by a few cents.</p>
         </div>
@@ -102,18 +102,18 @@
       <div class="table-scroll reveal"><table class="fare-table">
         <thead><tr><th scope="col">Trip</th><th scope="col">Lowest offer</th><th scope="col">Suggested</th><th scope="col">Insurance</th><th scope="col">Card fees</th><th scope="col">Crüz</th><th scope="col">Driver keeps</th></tr></thead>
         <tbody>
-          <tr><td><b>1 mi</b></td><td>$8.32</td><td><b>$9.87</b></td><td>$0.28</td><td>$0.59</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$6.00/mi</small></td></tr>
-          <tr><td><b>2 mi</b></td><td>$8.61</td><td><b>$10.15</b></td><td>$0.56</td><td>$0.59</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$3.00/mi</small></td></tr>
-          <tr><td><b>3 mi</b></td><td>$8.90</td><td><b>$10.44</b></td><td>$0.84</td><td>$0.60</td><td>$3.00</td><td class="amb"><b>$6.00</b><small>$2.00/mi</small></td></tr>
-          <tr><td><b>5 mi</b></td><td>$10.76</td><td><b>$12.31</b></td><td>$1.40</td><td>$0.66</td><td>$3.00</td><td class="amb"><b>$7.25</b><small>$1.45/mi</small></td></tr>
-          <tr><td><b>8 mi</b></td><td>$15.18</td><td><b>$17.24</b></td><td>$2.24</td><td>$0.80</td><td>$3.00</td><td class="amb"><b>$11.20</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>10 mi</b></td><td>$18.13</td><td><b>$20.70</b></td><td>$2.80</td><td>$0.90</td><td>$3.00</td><td class="amb"><b>$14.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>15 mi</b></td><td>$25.49</td><td><b>$29.35</b></td><td>$4.20</td><td>$1.15</td><td>$3.00</td><td class="amb"><b>$21.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>20 mi</b></td><td>$32.85</td><td><b>$38.00</b></td><td>$5.60</td><td>$1.40</td><td>$3.00</td><td class="amb"><b>$28.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>25 mi</b></td><td>$40.22</td><td><b>$46.65</b></td><td>$7.00</td><td>$1.65</td><td>$3.00</td><td class="amb"><b>$35.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>30 mi</b></td><td>$47.58</td><td><b>$55.30</b></td><td>$8.40</td><td>$1.90</td><td>$3.00</td><td class="amb"><b>$42.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>40 mi</b></td><td>$62.31</td><td><b>$72.61</b></td><td>$11.20</td><td>$2.41</td><td>$3.00</td><td class="amb"><b>$56.00</b><small>$1.40/mi</small></td></tr>
-          <tr><td><b>50 mi</b></td><td>$77.03</td><td><b>$89.91</b></td><td>$14.00</td><td>$2.91</td><td>$3.00</td><td class="amb"><b>$70.00</b><small>$1.40/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>1 mi</b></td><td data-l="Lowest offer">$6.26</td><td data-l="Suggested"><b>$7.29</b></td><td data-l="Insurance">$0.28</td><td data-l="Card fees">$0.51</td><td data-l="Crüz">$1.00<small>14% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$5.50</b><small>$5.50/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>2 mi</b></td><td data-l="Lowest offer">$6.81</td><td data-l="Suggested"><b>$7.84</b></td><td data-l="Insurance">$0.56</td><td data-l="Card fees">$0.53</td><td data-l="Crüz">$1.25<small>16% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$5.50</b><small>$2.75/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>3 mi</b></td><td data-l="Lowest offer">$7.35</td><td data-l="Suggested"><b>$8.38</b></td><td data-l="Insurance">$0.84</td><td data-l="Card fees">$0.54</td><td data-l="Crüz">$1.50<small>18% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$5.50</b><small>$1.83/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>5 mi</b></td><td data-l="Lowest offer">$9.73</td><td data-l="Suggested"><b>$10.76</b></td><td data-l="Insurance">$1.40</td><td data-l="Card fees">$0.61</td><td data-l="Crüz">$2.00<small>19% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$6.75</b><small>$1.35/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>8 mi</b></td><td data-l="Lowest offer">$14.92</td><td data-l="Suggested"><b>$15.95</b></td><td data-l="Insurance">$2.24</td><td data-l="Card fees">$0.76</td><td data-l="Crüz">$2.75<small>17% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$10.20</b><small>$1.28/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>10 mi</b></td><td data-l="Lowest offer">$18.13</td><td data-l="Suggested"><b>$19.16</b></td><td data-l="Insurance">$2.80</td><td data-l="Card fees">$0.86</td><td data-l="Crüz">$3.00<small>16% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$12.50</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>15 mi</b></td><td data-l="Lowest offer">$25.49</td><td data-l="Suggested"><b>$27.03</b></td><td data-l="Insurance">$4.20</td><td data-l="Card fees">$1.08</td><td data-l="Crüz">$3.00<small>11% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$18.75</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>20 mi</b></td><td data-l="Lowest offer">$32.85</td><td data-l="Suggested"><b>$34.91</b></td><td data-l="Insurance">$5.60</td><td data-l="Card fees">$1.31</td><td data-l="Crüz">$3.00<small>9% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$25.00</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>25 mi</b></td><td data-l="Lowest offer">$40.22</td><td data-l="Suggested"><b>$42.79</b></td><td data-l="Insurance">$7.00</td><td data-l="Card fees">$1.54</td><td data-l="Crüz">$3.00<small>7% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$31.25</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>30 mi</b></td><td data-l="Lowest offer">$47.58</td><td data-l="Suggested"><b>$50.67</b></td><td data-l="Insurance">$8.40</td><td data-l="Card fees">$1.77</td><td data-l="Crüz">$3.00<small>6% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$37.50</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>40 mi</b></td><td data-l="Lowest offer">$62.31</td><td data-l="Suggested"><b>$66.43</b></td><td data-l="Insurance">$11.20</td><td data-l="Card fees">$2.23</td><td data-l="Crüz">$3.00<small>5% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$50.00</b><small>$1.25/mi</small></td></tr>
+          <tr><td data-l="Trip"><b>50 mi</b></td><td data-l="Lowest offer">$77.03</td><td data-l="Suggested"><b>$82.18</b></td><td data-l="Insurance">$14.00</td><td data-l="Card fees">$2.68</td><td data-l="Crüz">$3.00<small>4% of fare</small></td><td data-l="Driver keeps" class="amb"><b>$62.50</b><small>$1.25/mi</small></td></tr>
         </tbody>
       </table></div>
       <p class="table-note">At the suggested fare, before tips. Launch defaults; the app shows live numbers for your state and exact route.</p>
@@ -124,10 +124,10 @@
     <div class="wrap prose">
       <span class="eyebrow reveal">How a fare is built</span>
       <h2 class="reveal d1">Four parts. One of them is ours.</h2>
-      <p class="reveal"><b>Driver pay.</b> Everything that’s left. The lowest offer allowed guarantees the driver at least $4.50, or $1.15 per trip mile, whichever is more. The suggested fare aims for about $1.40 per mile.</p>
+      <p class="reveal"><b>Driver pay.</b> Everything that’s left. The lowest offer allowed guarantees the driver at least $4.50, or $1.15 per trip mile, whichever is more. The suggested fare aims for about $1.25 per mile, and at least $1 more than the minimum.</p>
       <p class="reveal"><b>Rideshare insurance.</b> $0.28 per mile, passed through at cost and charged on actual GPS miles.</p>
       <p class="reveal"><b>Card processing.</b> About 2.9% + 30¢, which goes to the card network, not to us.</p>
-      <p class="reveal"><b>Crüz.</b> A flat $3.00 booking fee. It doesn’t grow when you offer more, so every extra dollar you offer goes to your driver, minus the card fee.</p>
+      <p class="reveal"><b>Crüz.</b> 75¢ plus 25¢ per trip mile, never more than $3. A 1-mile ride pays us $1.00 and a 5-mile ride $2.00; anything from 9 miles up tops out at $3. It’s set by the miles, not the price, so it doesn’t grow when you offer more, so every extra dollar you offer goes to your driver, minus the card fee.</p>
       <p class="reveal">Tips aren’t in the table because they go 100% to the driver, and we cover the card fee on them.</p>
     </div>
   </section>
