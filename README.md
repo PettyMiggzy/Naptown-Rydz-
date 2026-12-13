@@ -157,7 +157,7 @@ reclaimed after 5 min. A crash or Stripe outage delays money but can never doubl
 | `rider-payment-setup` | user JWT | SetupIntent + ephemeral key for saving a rider's card |
 | `connect-onboarding` | user JWT | Creates the driver's Express account; returns onboarding or dashboard link |
 | `screening-checkout` | user JWT | Screening-fee PaymentIntent for PaymentSheet |
-| `payment-worker` | `x-worker-secret` | Processes the payment job outbox |
+| `payment-worker` | `x-worker-secret` (JWT check off) | Processes the payment job outbox |
 | `stripe-webhook` | Stripe signature | Screening paid → Checkr invite; trip holds/captures/cancels; saved cards; `account.updated` → payouts enabled |
 | `checkr-webhook` | Checkr signature | Records clear / consider / suspended / failed |
 
@@ -197,7 +197,12 @@ select cron.schedule('payment-worker', '* * * * *', $$
 $$);
 select cron.schedule('close-stale-sessions', '*/5 * * * *', $$ select public.close_stale_sessions(); $$);
 select cron.schedule('cancel-ghost-trips', '* * * * *', $$ select public.cancel_ghost_trips(); $$);
+-- Crüz Points: expire a balance after points_expire_after_days (365) with no points earned or spent (daily, 09:17 UTC).
+select cron.schedule('expire-inactive-points', '17 9 * * *', $$ select public.expire_inactive_points(); $$);
 ```
+
+On the live project (`vimzpzrmcgjbozcmlcnk`) the last three jobs are already scheduled; only
+the `payment-worker` job (which needs the Vault secret) is left to add.
 
 Optional, for lower latency: add a Database Webhook on `payment_jobs` INSERT that calls the
 worker with the same header.

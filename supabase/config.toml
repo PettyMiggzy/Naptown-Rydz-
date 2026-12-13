@@ -6,3 +6,7 @@ verify_jwt = false
 
 [functions.checkr-webhook]
 verify_jwt = false
+
+# Called by pg_cron with the x-worker-secret header (no user JWT); the function checks that secret.
+[functions.payment-worker]
+verify_jwt = false
