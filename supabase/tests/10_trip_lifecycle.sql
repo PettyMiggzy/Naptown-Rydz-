@@ -20,6 +20,9 @@ create function tests.ok(p boolean, p_msg text) returns void language plpgsql as
 begin if p is not true then raise exception 'FAILED: %', p_msg; end if; end $$;
 grant execute on function tests.ok(boolean, text) to anon, authenticated, service_role;
 
+-- These suites test the open board (dispatch_mode BOARD); 70_dispatch.sql tests offers + membership.
+update platform_config set dispatch_mode = 'BOARD';
+
 select now() as t0 \gset
 insert into auth.users (id, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000a1', '{"full_name":"Riley Rider"}'),
@@ -193,7 +196,7 @@ select tests.ok((select abs(period3_miles - 2.072) < 0.01 and abs(period2_miles 
                 'P2/P3 miles from breadcrumbs');
 select tests.ok((select insurance_fee_cents = ceil((period2_miles + period3_miles) * 28)
                     and driver_payout_cents = fare_cents - processing_fee_cents - insurance_fee_cents - platform_profit_cents
-                    and platform_profit_cents = 300 and processing_fee_cents = 74 from trips), 'fees settled');
+                    and platform_profit_cents = 138 and processing_fee_cents = 74 from trips), 'fees settled (fee from 2.5 est. miles)');
 select tests.ok((select count(*) from tnc_period_ledger where trip_id = :'trip') = 2, 'ledger rows for P2 and P3');
 select tests.ok((select (line_items ->> 'trip_miles')::numeric > 2 from receipts), 'receipt issued');
 select rate_trip(:'trip', 5::smallint, 'Great');
