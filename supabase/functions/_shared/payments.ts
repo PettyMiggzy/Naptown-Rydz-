@@ -13,7 +13,12 @@ export interface JobContext {
   payment_status: string | null;
   payment_intent_id: string | null;
   fare_cents: number | null;
+  /** The card hold: fare + pre-tip. Older contexts without it fall back to fare_cents. */
+  authorize_cents?: number | null;
+  /** What the driver receives from this trip's charge (payout + pre-tip less its card fees). */
   driver_payout_cents: number | null;
+  /** Crüz Points credit taken off the rider's charge. Crüz funds it, never the driver. */
+  credit_cents?: number | null;
   /** Amount to capture: the fare, or only the fee when the trip was cancelled with a fee. */
   capture_cents: number | null;
   /** Tip added after the ride: its own charge, 100% to the driver unless card fees are passed on. */
@@ -95,7 +100,7 @@ async function authorize(ctx: JobContext, stripe: StripePort, db: DbPort): Promi
   try {
     pi = await stripe.createPaymentIntent(
       {
-        amount: ctx.fare_cents,
+        amount: ctx.authorize_cents ?? ctx.fare_cents,
         currency: 'usd',
         customer: ctx.customer_id,
         payment_method: ctx.payment_method_id,
@@ -137,8 +142,12 @@ async function capture(ctx: JobContext, stripe: StripePort, db: DbPort): Promise
   if (ctx.capture_cents == null || ctx.driver_payout_cents == null) return retry('TRIP_NOT_SETTLED');
 
   // Destination charge: the driver receives the captured amount - application fee = their
-  // payout. Capturing less than the hold (a cancellation fee) releases the remainder.
-  const applicationFee = ctx.capture_cents - ctx.driver_payout_cents;
+  // payout. Capturing less than the hold (a cancellation fee, or Crüz Points credit) releases
+  // the remainder. When credit makes the charge smaller than the driver's payout, the fee is 0
+  // and Crüz tops the driver up from the platform balance, so the driver never pays for it.
+  const applicationFee = Math.max(0, ctx.capture_cents - ctx.driver_payout_cents);
+  const topUp = Math.max(0, ctx.driver_payout_cents - ctx.capture_cents);
+  if (topUp > 0 && !ctx.driver_account_id) return retry('DRIVER_ACCOUNT_MISSING');
   try {
     const pi = await stripe.capturePaymentIntent(
       ctx.payment_intent_id,
@@ -152,6 +161,23 @@ async function capture(ctx: JobContext, stripe: StripePort, db: DbPort): Promise
       // A hold that expired or was cancelled can't be captured; a human must follow up.
       if (current?.status === 'canceled') return giveUp('HOLD_CANCELED_BEFORE_CAPTURE');
       return retry(describe(e));
+    }
+  }
+  if (topUp > 0) {
+    // Same idempotency key on every retry, so a re-run never pays the driver twice.
+    try {
+      await stripe.createTransfer(
+        {
+          amount: topUp,
+          currency: 'usd',
+          destination: ctx.driver_account_id,
+          description: 'Crüz Points credit (paid by Crüz)',
+          metadata: { trip_id: ctx.trip_id, kind: 'points_top_up' },
+        },
+        `trip:${ctx.trip_id}:points-top-up`,
+      );
+    } catch (e) {
+      return retry(describe(e)); // e.g. balance_insufficient: the capture is done, retry the top-up
     }
   }
   await db.rpc('_record_trip_payment', {

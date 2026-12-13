@@ -109,6 +109,13 @@ Deno.test('authorize: skips cancelled trips and fails cleanly without a card', a
   assertEquals((d.calls[0].args[0] as Record<string, unknown>).p_reason, 'NO_PAYMENT_METHOD');
 });
 
+Deno.test('authorize: the hold covers fare + pre-tip, so the capture can take both', async () => {
+  const s = fakeStripe();
+  const d = fakeDb({ _record_trip_payment: 'ACCEPTED' });
+  assert((await processJob(ctx({ authorize_cents: 1700 }), s.port, d.db)).ok);
+  assertEquals((s.calls[0].args[0] as Record<string, unknown>).amount, 1700);
+});
+
 // ---- CAPTURE --------------------------------------------------------------------------------
 
 const capCtx = ctx({ action: 'CAPTURE', trip_status: 'COMPLETED', payment_status: 'CAPTURE_PENDING',
@@ -216,4 +223,46 @@ Deno.test('tip: a declined card marks the tip failed and stops; an outage retrie
   const r = await processJob(tipCtx, down.port, fakeDb().db);
   assert(!r.ok && r.retry);
   assert((await processJob(ctx({ ...tipCtx, tip_status: 'PAID' }), fakeStripe().port, fakeDb().db)).ok);
+});
+
+// ---- CRÜZ POINTS CREDIT -------------------------------------------------------------------------
+
+Deno.test('points credit smaller than Crüz share: charge drops, fee shrinks, no top-up', async () => {
+  const s = fakeStripe();
+  const d = fakeDb();
+  // fare 1500, driver 1127, credit 300 -> charge 1200, Crüz keeps 73 of it
+  const c = ctx({ ...capCtx, capture_cents: 1200, credit_cents: 300 });
+  assert((await processJob(c, s.port, d.db)).ok);
+  assertEquals(s.calls[0].args, ['pi_9', { amount_to_capture: 1200, application_fee_amount: 73 }, 'trip:t1:capture']);
+  assertEquals(ops(s.calls), ['pi.capture']);
+});
+
+Deno.test('points credit bigger than Crüz share: fee 0 and Crüz tops the driver up', async () => {
+  const s = fakeStripe();
+  const d = fakeDb();
+  // fare 1500, driver 1127, credit 1000 -> charge 500; driver still gets 1127 = 500 + 627
+  const c = ctx({ ...capCtx, capture_cents: 500, credit_cents: 1000 });
+  assert((await processJob(c, s.port, d.db)).ok);
+  assertEquals(s.calls[0].args, ['pi_9', { amount_to_capture: 500, application_fee_amount: 0 }, 'trip:t1:capture']);
+  const t = s.calls[1];
+  assertEquals(t.op, 'transfer.create');
+  const p = t.args[0] as Record<string, unknown>;
+  assertEquals([p.amount, p.destination, t.args[1]], [627, 'acct_1', 'trip:t1:points-top-up']);
+  assertEquals((d.calls[0].args[0] as Record<string, unknown>).p_status, 'CAPTURED');
+});
+
+Deno.test('points top-up failure retries without recording the capture; the retry pays once', async () => {
+  let fail = true;
+  const s = fakeStripe();
+  const real = s.port.createTransfer;
+  s.port.createTransfer = (p, k) => fail ? Promise.reject({ code: 'balance_insufficient' }) : real(p, k);
+  const d = fakeDb();
+  const c = ctx({ ...capCtx, capture_cents: 500, credit_cents: 1000 });
+  const r = await processJob(c, s.port, d.db);
+  assert(!r.ok && r.retry);
+  assertEquals(d.calls.length, 0);
+  fail = false;
+  assert((await processJob(c, s.port, d.db)).ok);
+  assertEquals(ops(s.calls).filter((o) => o === 'transfer.create').length, 1);
+  assertEquals(d.calls.length, 1);
 });
