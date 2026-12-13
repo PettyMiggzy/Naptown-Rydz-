@@ -44,7 +44,7 @@ export default function AddCard() {
   return (
     <Screen>
       <H1>Payment card</H1>
-      <P dim>Your card is only authorized when a driver accepts, and charged when the trip ends.</P>
+      <P dim>When a driver accepts, your fare is held on this card. It's charged automatically when the trip ends.</P>
       {err && <Banner tone="danger" text={err} />}
       <Button title="Add or change card" onPress={add} busy={busy} />
       <Button title="Back" kind="ghost" onPress={() => router.back()} />

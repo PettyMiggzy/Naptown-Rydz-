@@ -90,8 +90,9 @@ app.config.ts           Expo config incl. background location permissions
     charges nothing and re-posts the ride to other drivers. The driver who ghosted can't
     re-accept it.
   - *Cancellation and no-show fees go to the driver*, less card processing; the platform keeps
-    none. Riders cancel free within 2 minutes (`rider_late_cancel_fee_cents` is $0 until you
-    set it); a driver who waited 5 minutes at the pickup can `report_no_show()` for $5. Fees
+    none. Riders cancel free within 2 minutes; after that, cancelling while the driver
+    is on the way costs $5 (`rider_late_cancel_fee_cents`, so the driver nets $4.55, above
+    the $4.50 minimum); a driver who waited 5 minutes at the pickup can `report_no_show()` for $5. Fees
     are only charged against an existing card hold, and the worker captures just the fee.
   - *Neighborhood-only board.* The bid board shows the rider's area name and a pickup rounded
     to ~1 km; the street address and exact pin appear only after Accept (RLS).
