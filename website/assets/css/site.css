@@ -539,7 +539,7 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .mk.hi .mk-stem { height: 74px; } .mk.hi .mk-pin { bottom: 82px; }
 .mk-car { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fff5d6; box-shadow: 0 0 10px 4px rgba(255, 214, 120, 0.85), 0 0 34px 10px rgba(255, 183, 3, 0.35); }
 .mk-stem { position: absolute; left: -0.5px; bottom: 9px; width: 1px; height: 30px; background: linear-gradient(180deg, rgba(255, 183, 3, 0.9), rgba(255, 183, 3, 0)); }
-.mk-pin { position: absolute; left: 0; bottom: 38px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; white-space: nowrap;
+.mk-pin { position: absolute; left: 0; bottom: 38px; transform: translateX(-50%); width: max-content; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; white-space: nowrap;
   background: rgba(10, 11, 13, 0.82); border: 1px solid rgba(255, 183, 3, 0.55); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45), 0 0 24px rgba(255, 183, 3, 0.22); backdrop-filter: blur(8px); }
 .mk-pin img { width: 26px; height: 26px; border-radius: 8px; }
 .mk-pin b { font: 700 13px/1 var(--body); color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -719,7 +719,9 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 @media (max-width: 560px) { .story + .demo-note { margin-top: 48px; } }
 @media (max-width: 760px) {
   .cine::before { background: linear-gradient(180deg, rgba(5, 7, 11, 0.62) 0%, rgba(5, 7, 11, 0.5) 45%, rgba(5, 7, 11, 0.86) 78%, var(--bg) 100%); }
-  .cine-stage, .hide-sm { display: none; }
+  .hide-sm { display: none; }
+  .mk.hi .mk-stem { height: 30px; } .mk.hi .mk-pin { bottom: 38px; }
+  .cine-stage { z-index: 0; }
 }
 .fare-table td + td, .fare-table th + th, .fare-table td:first-child b { white-space: nowrap; }
 @media (max-width: 560px) { .fare-table th, .fare-table td { padding: 13px 14px; } .fare-table td:first-child { min-width: 180px; } }

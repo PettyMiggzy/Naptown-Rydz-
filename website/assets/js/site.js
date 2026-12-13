@@ -268,13 +268,13 @@
     );
     map.forEach((_, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
   }
-  window.CRUZ = { CFG, insurance, processing, floorBid, suggested, usd };
+  window.CRUZ = { CFG, insurance, processing, platformFee, floorBid, suggested, usd };
 })();
 
 // ---------- Cinematic layer ----------
 (() => {
   const P = window.CRUZ; if (!P) return;
-  const { CFG, insurance, processing, floorBid, suggested, usd } = P;
+  const { CFG, insurance, processing, platformFee, floorBid, suggested, usd } = P;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const saveData = navigator.connection && navigator.connection.saveData;
   const onScreen = (el, cb, threshold = 0.1) => {
@@ -314,8 +314,28 @@
     const LIFE = 9; // seconds per pin
     const marks = [];
     const used = new Set();
-    const pickSpot = () => {
-      const free = SPOTS_XY.map((_, i) => i).filter((i) => !used.has(i));
+    // Phones: the headline fills the frame, so pins only use the open strips above the eyebrow
+    // and between the buttons and the stats, two at a time. Spots are [x as a share of width, zone].
+    const narrow = () => W <= 760;
+    const MOBILE_XY = [[0.27, 0], [0.73, 0], [0.27, 1], [0.73, 1]];
+    const PIN_H = 74; // car dot to the top of the pin
+    let ZONES = [null, null];
+    const zones = () => {
+      if (!narrow()) return;
+      const c = cine.getBoundingClientRect();
+      const rel = (sel) => { const e = cine.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top - c.top, bottom: b.bottom - c.top }; };
+      const eyebrow = rel('.eyebrow'), actions = rel('.hero-actions'), foot = rel('.cine-foot');
+      const top = eyebrow && eyebrow.top - 8, bottom = actions && foot && foot.top - 14;
+      ZONES = [
+        top != null && top - PIN_H >= 66 ? top : null,
+        bottom != null && bottom - PIN_H >= actions.bottom + 8 ? bottom : null,
+      ];
+    };
+    const pickSpot = (m) => {
+      const list = narrow() ? MOBILE_XY : SPOTS_XY;
+      if (narrow() && m.idx >= 2) return null;
+      const free = list.map((_, i) => i).filter((i) => !used.has(i) && (!narrow() || ZONES[list[i][1]] != null));
+      if (!free.length) return null;
       const i = free[Math.floor(Math.random() * free.length)];
       used.add(i);
       return i;
@@ -326,20 +346,31 @@
     };
     function reset(m, age) {
       if (m.spot != null) used.delete(m.spot);
-      m.spot = pickSpot();
+      m.spot = null;
+      m.spot = pickSpot(m);
       const [from, to, mi] = SPOTS[Math.floor(Math.random() * SPOTS.length)];
       const offer = half(suggested(mi) * (0.95 + Math.random() * 0.25));
       m.trip = { from, to, mi, offer, keep: keeps(offer, mi, 1.1) };
       m.age = age; m.phase = -1;
     }
     const place = (m) => {
+      const life = Math.max(0, Math.min(1, m.age / 0.5, (LIFE - m.age) / 0.6));
+      if (narrow()) {
+        const sp = m.spot == null ? null : MOBILE_XY[m.spot];
+        const zy = sp && ZONES[sp[1]];
+        if (zy == null) { m.el.style.opacity = '0'; return; }
+        const px = sp[0] * W - parseFloat(stage.style.left || 0), py = zy - parseFloat(stage.style.top || 0);
+        m.el.style.transform = 'translate(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px)';
+        m.el.style.opacity = life.toFixed(2);
+        return;
+      }
+      if (m.spot == null || m.spot >= SPOTS_XY.length) { m.el.style.opacity = '0'; return; }
       const [x, y] = SPOTS_XY[m.spot];
       m.el.style.transform = 'translate(' + (x * VW * S).toFixed(1) + 'px,' + (y * VH * S).toFixed(1) + 'px)';
       // Keep pins off the headline (left side on wide screens) and inside the frame.
       const sx = (x * VW * S + parseFloat(stage.style.left || 0)) / W;
       const clear = W > 900 ? 0.5 : 0;
       const edge = Math.max(0, Math.min(1, (sx - clear) / 0.06, (1.02 - sx) / 0.06));
-      const life = Math.max(0, Math.min(1, m.age / 0.5, (LIFE - m.age) / 0.6));
       m.el.style.opacity = (edge * life).toFixed(2);
     };
     const tick = (m) => {
@@ -356,13 +387,25 @@
       el.className = 'mk' + (slim ? ' slim' : '') + (i % 2 ? ' hi' : '');
       el.innerHTML = '<i class="mk-car"></i><i class="mk-stem"></i><div class="mk-pin"><img src="' + icon + '" alt=""><b></b><small></small></div>';
       stage.appendChild(el);
-      const m = { el, slim, spot: null, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
+      const m = { el, slim, idx: i, spot: null, pin: el.querySelector('.mk-pin'), b: el.querySelector('b'), s: el.querySelector('small') };
       // Stagger the pins so they never change at the same moment.
       reset(m, reduce ? 1 : -i * (LIFE / 4));
       marks.push(m);
     }
+    // Re-measure the open strips once fonts settle and on resize; a switch between phone and wide
+    // layouts gives every pin a fresh spot from the right list.
+    let wasNarrow = narrow();
+    const relayout = () => {
+      zones();
+      if (narrow() !== wasNarrow) { wasNarrow = narrow(); used.clear(); marks.forEach((m) => { m.spot = null; m.spot = pickSpot(m); }); }
+      marks.forEach(place);
+    };
+    zones();
+    marks.forEach((m) => { if (m.spot == null) m.spot = pickSpot(m); });
     marks.forEach((m) => { if (m.age >= 0) tick(m); place(m); });
-    addEventListener('resize', () => marks.forEach(place), { passive: true });
+    addEventListener('resize', relayout, { passive: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+    addEventListener('load', relayout);
     if (!reduce) {
       let last = 0, raf = 0, live = false;
       const step = (ts) => {
