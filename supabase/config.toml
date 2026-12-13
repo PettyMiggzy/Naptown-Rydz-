@@ -10,3 +10,16 @@ verify_jwt = false
 # Called by pg_cron with the x-worker-secret header (no user JWT); the function checks that secret.
 [functions.payment-worker]
 verify_jwt = false
+
+# Branded sign-in emails (6-digit code, OTP length 6). The live project uses the
+# same HTML, pasted in Dashboard → Authentication → Emails → Templates.
+[auth.email]
+otp_length = 6
+
+[auth.email.template.magic_link]
+subject = "Your Crüz code"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.confirmation]
+subject = "Your Crüz code"
+content_path = "./supabase/templates/confirmation.html"
