@@ -1,18 +1,24 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Linking } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert } from 'react-native';
 import { colors } from '../../../src/brand';
 import { dollars, errorMessage, TRIP_STATUS_LABEL } from '../../../src/core';
 import { rpc } from '../../../src/lib/api';
+import { autoNavigateOnce, navigate } from '../../../src/lib/navigation';
 import { usePoll, useNow } from '../../../src/lib/hooks';
 import { supabase } from '../../../src/lib/supabase';
 import { Banner, Button, Card, Chips, Field, H1, H2, P, Row, Screen, Spinner } from '../../../src/ui';
 
-interface Waybill { pickup_address: string; dropoff_address: string; fare_cents: number; rider: { first_name: string | null; rating: number | null } }
+interface Waybill {
+  pickup_address: string; dropoff_address: string; fare_cents: number;
+  pickup_lat?: number | null; pickup_lng?: number | null; dropoff_lat?: number | null; dropoff_lng?: number | null;
+  rider: { first_name: string | null; rating: number | null };
+}
 interface Trip { id: string; status: string; fare_cents: number; tip_cents: number; driver_payout_cents: number | null; no_show_at?: string | null; cancellation_fee_cents: number | null; cancel_kind: string | null }
 interface Progress { approaching: boolean; no_show_fee_available_at: string | null }
 
-const navTo = (address: string) => Linking.openURL(`https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(address)}`);
+const pickupOf = (w: Waybill) => ({ lat: w.pickup_lat, lng: w.pickup_lng, address: w.pickup_address });
+const dropoffOf = (w: Waybill) => ({ lat: w.dropoff_lat, lng: w.dropoff_lng, address: w.dropoff_address });
 
 export default function DriverTrip() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,6 +35,14 @@ export default function DriverTrip() {
   const active = !!trip && ['ACCEPTED', 'ARRIVED_AT_PICKUP'].includes(trip.status);
   const { data: wb } = usePoll<Waybill>(() => rpc<Waybill>('get_waybill', { p_trip_id: id }), 60000);
   const { data: prog } = usePoll<Progress>(() => rpc<Progress>('trip_progress', { p_trip_id: id }), 8000, active);
+
+  // Hand off to the driver's navigation app as soon as they accept, and again once the rider is in.
+  const status = trip?.status;
+  useEffect(() => {
+    if (!wb || !status) return;
+    if (status === 'ACCEPTED') void autoNavigateOnce(id, 'pickup', pickupOf(wb), 'Directions to pickup');
+    if (status === 'IN_PROGRESS') void autoNavigateOnce(id, 'dropoff', dropoffOf(wb), 'Directions to drop-off');
+  }, [id, status, wb]);
 
   if (!trip || !wb) return <Screen><Spinner /></Screen>;
 
@@ -102,7 +116,7 @@ export default function DriverTrip() {
 
       {trip.status === 'ACCEPTED' && (
         <>
-          <Button title="Navigate to pickup" onPress={() => navTo(wb.pickup_address)} />
+          <Button title="Navigate to pickup" onPress={() => navigate(pickupOf(wb), 'Directions to pickup')} />
           <Button title="I have arrived" kind="secondary" onPress={() => advance('ARRIVED_AT_PICKUP')} busy={busy} />
           <Button title="Cancel trip" kind="danger" onPress={cancel} />
         </>
@@ -120,7 +134,7 @@ export default function DriverTrip() {
       )}
       {trip.status === 'IN_PROGRESS' && (
         <>
-          <Button title="Navigate to drop-off" onPress={() => navTo(wb.dropoff_address)} />
+          <Button title="Navigate to drop-off" onPress={() => navigate(dropoffOf(wb), 'Directions to drop-off')} />
           <Button title="Complete trip" onPress={() => advance('COMPLETED')} busy={busy} />
         </>
       )}

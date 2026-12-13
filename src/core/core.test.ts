@@ -200,3 +200,32 @@ describe('Crüz Points', () => {
     expect(money(1234)).toBe('$12.34');
   });
 });
+
+describe('navigation hand-off', () => {
+  const { navUrls, navAppsFor } = require('./index') as typeof import('./index');
+  const pin = { lat: 39.7684, lng: -86.1581, address: '1 Monument Cir, Indianapolis, IN' };
+
+  test('Apple Maps is offered on iOS only', () => {
+    expect(navAppsFor('ios')).toEqual(['google', 'waze', 'apple']);
+    expect(navAppsFor('android')).toEqual(['google', 'waze']);
+  });
+
+  test('routes to the exact pin, app scheme first then https', () => {
+    expect(navUrls('google', 'android', pin)).toEqual([
+      'google.navigation:q=39.7684,-86.1581&mode=d',
+      'https://www.google.com/maps/dir/?api=1&destination=39.7684,-86.1581&travelmode=driving&dir_action=navigate',
+    ]);
+    expect(navUrls('google', 'ios', pin)[0]).toBe('comgooglemaps://?daddr=39.7684,-86.1581&directionsmode=driving');
+    expect(navUrls('waze', 'ios', pin)).toEqual(['https://waze.com/ul?ll=39.7684,-86.1581&navigate=yes']);
+    expect(navUrls('apple', 'ios', pin)).toEqual([
+      'maps://?daddr=39.7684,-86.1581&dirflg=d',
+      'https://maps.apple.com/?daddr=39.7684,-86.1581&dirflg=d',
+    ]);
+  });
+
+  test('falls back to the encoded address when the pin is missing', () => {
+    const noPin = { lat: null, lng: null, address: pin.address };
+    expect(navUrls('waze', 'android', noPin)[0]).toBe(`https://waze.com/ul?q=${encodeURIComponent(pin.address)}&navigate=yes`);
+    expect(navUrls('google', 'ios', noPin)[1]).toContain(`destination=${encodeURIComponent(pin.address)}`);
+  });
+});
