@@ -6,3 +6,6 @@ android/
 .env
 .env.local
 *.log
+
+# Left by local `deno check` runs; Edge Functions pin versions in their imports
+deno.lock
