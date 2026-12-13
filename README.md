@@ -243,7 +243,7 @@ supabase db push
   Connect), online toggle, ride board, active trip (navigate, arrive, PIN, start, complete, no-show, cancel),
   earnings, account.
 - `app/t/[token]`: public "follow my ride" viewer (no account).
-- `supabase/functions/maps`: Google Places/Directions proxy; needs the `GOOGLE_MAPS_SERVER_KEY` secret
+- `supabase/functions/maps`: Google proxy (Places API (New), Routes API, Geocoding API); needs the `GOOGLE_MAPS_SERVER_KEY` secret
   (a separate, server-restricted key from the app's `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`).
 - Migration `..._driver_document_storage.sql` creates the private `driver-docs` bucket (skipped on plain Postgres).
 

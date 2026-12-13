@@ -6,7 +6,7 @@ import { BRAND, colors } from '../../src/brand';
 import { decodePolyline, dollars, duration, errorMessage, miles, offerSteps, snapOffer } from '../../src/core';
 import { rpc } from '../../src/lib/api';
 import { currentFix, Fix } from '../../src/lib/geo';
-import { autocomplete, placeDetail, Place, PlaceDetail, reverseGeocode, route, Route } from '../../src/lib/maps';
+import { autocomplete, newSearchSession, placeDetail, Place, PlaceDetail, reverseGeocode, route, Route } from '../../src/lib/maps';
 import { supabase } from '../../src/lib/supabase';
 import { Banner, Button, Card, Chips, Field, H1, H2, P, Row, Screen, Spinner } from '../../src/ui';
 
@@ -31,6 +31,8 @@ export default function RiderHome() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const searchSeq = useRef(0);
+  // Google bills a search session (typing + pick) as one lookup; new session after each pick.
+  const session = useRef(newSearchSession());
 
   // Resume whatever is already in flight, then locate the rider.
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function RiderHome() {
     const seq = ++searchSeq.current;
     const t = setTimeout(async () => {
       try {
-        const r = await autocomplete(q, fix?.lat, fix?.lng);
+        const r = await autocomplete(q, fix?.lat, fix?.lng, session.current);
         if (seq === searchSeq.current) setHits(r);
       } catch { /* ignore */ }
     }, 300);
@@ -67,7 +69,8 @@ export default function RiderHome() {
   const choose = useCallback(async (p: Place) => {
     setHits([]); setQ(p.text); setBusy(true); setErr(null);
     try {
-      const d = await placeDetail(p.placeId);
+      const d = await placeDetail(p.placeId, session.current);
+      session.current = newSearchSession();
       setDrop(d);
       if (!pickup) return;
       const rt = await route({ lat: pickup.lat, lng: pickup.lng }, { lat: d.lat, lng: d.lng });
