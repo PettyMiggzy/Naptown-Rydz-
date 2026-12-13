@@ -582,7 +582,7 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .story-steps .d { display: block; font-size: 15px; line-height: 1.5; }
 .story-steps [aria-selected='true'] { background: var(--card); border-color: rgba(255, 183, 3, 0.45); color: #c9ccd1; }
 .story-steps [aria-selected='true'] .n { background: var(--amber); color: var(--amber-ink); }
-.story-steps .bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--amber); }
+.story-steps .bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; margin: 0; border-radius: 0; background: var(--amber); }
 .story-steps [aria-selected='true'] .bar { animation: fill var(--dur, 6s) linear forwards; }
 .story.paused .story-steps .bar { animation-play-state: paused; }
 @keyframes fill { to { width: 100%; } }
@@ -600,6 +600,7 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .phone .ah { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 10px; }
 .phone .ah img { height: 18px; width: auto; }
 .phone .ah span { font: 600 11px/1 var(--mono); color: var(--sub); letter-spacing: 0.08em; text-transform: uppercase; }
+.phone .body > * { min-width: 0; }
 .phone .body { flex: 1; padding: 4px 12px 14px; display: grid; gap: 10px; align-content: start; overflow: hidden; font-size: 14px; }
 .phone .tag { position: absolute; bottom: -34px; left: 0; right: 0; text-align: center; font: 600 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--sub); }
 .phone .ride { padding: 13px 13px 12px; }
@@ -630,8 +631,9 @@ input[type='range']::-moz-range-thumb { width: 18px; height: 18px; border-radius
 .mini-map img { position: absolute; top: 50%; left: 14%; width: 26px; height: 26px; margin: -30px 0 0 -13px; border-radius: 8px; animation: drive 3.6s var(--ease) forwards; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5); }
 @keyframes route { to { width: 100%; } }
 @keyframes drive { to { left: 86%; } }
-@media (max-width: 960px) { .story { grid-template-columns: 1fr; } .phones { order: -1; } }
-@media (max-width: 560px) { .phone { width: 46vw; border-radius: 30px; padding: 7px; } .phone .scr { border-radius: 24px; } .phone .island { width: 56px; height: 16px; margin-left: -28px; top: 7px; } .phone .body { padding: 2px 7px 8px; gap: 7px; font-size: 11px; } .phone .ride-net { font-size: 16px; padding-right: 0; } .phone .ride-tags { display: none; } .phone .ride-meta, .phone .ride-offer { font-size: 10px; } .phone .ride-route { font-size: 11px; } .phone .r-amount output { font-size: 26px; } .phone .r-step { width: 28px; height: 28px; } .phone .r-hint, .phone .r-tips { display: none; } .phone .r-cta { height: 36px; font-size: 13px; } .phone .ah { padding: 10px 10px 6px; } .phone .sb { padding: 10px 16px 4px; font-size: 10px; } .pinbox i { height: 34px; font-size: 16px; } .phone .r-pin b { font-size: 18px; padding: 8px 0; } .phone .r-big { font-size: 18px; } .mini-map { height: 80px; } }
+@media (max-width: 960px) { .story { grid-template-columns: minmax(0, 1fr); } .story > * { min-width: 0; } .phones { order: -1; margin-bottom: 64px; } }
+@media (max-width: 560px) { .phones { gap: 12px; } .phone { width: calc((100% - 12px) / 2); max-width: 220px; border-radius: 30px; padding: 7px; } .phone .scr { border-radius: 24px; } .phone .island { width: 56px; height: 16px; margin-left: -28px; top: 7px; } .phone .body { padding: 2px 7px 8px; gap: 7px; font-size: 11px; } .phone .ride-net { font-size: 16px; padding-right: 0; } .phone .ride-tags { display: none; } .phone .ride-meta, .phone .ride-offer { font-size: 10px; } .phone .ride-route { font-size: 11px; } .phone .r-amount output { font-size: 26px; } .phone .r-step { width: 28px; height: 28px; } .phone .r-hint, .phone .r-tips { display: none; } .phone .r-cta { height: 36px; font-size: 13px; } .phone .ah { padding: 10px 10px 6px; } .phone .sb { padding: 10px 16px 4px; font-size: 10px; } .pinbox i { height: 34px; font-size: 16px; } .phone .r-pin b { font-size: 18px; padding: 8px 0; } .phone .r-big { font-size: 18px; } .mini-map { height: 80px; }
+  .phone .r-card { padding: 9px; gap: 7px; border-radius: 13px; } .phone .r-card > * { min-width: 0; } .phone .r-leg { grid-template-columns: 30px 1fr; gap: 3px 6px; font-size: 11px; } .phone .r-leg span { font-size: 8px; line-height: 1.9; } .phone .r-trip { font-size: 10px; } .phone .r-amount { gap: 4px; } .phone .r-amount output { font-size: 21px; } .phone .r-step { width: 24px; height: 24px; flex: none; } .phone .r-keep { font-size: 10px; padding-top: 7px; } .phone .r-keep b { font-size: 14px; } .phone .demo-label { font-size: 9px; } .phone .r-nudge { font-size: 10px; } }
 
 /* ---------- Parallax photo band ---------- */
 .pband { position: relative; height: clamp(420px, 78vh, 760px); overflow: hidden; isolation: isolate; display: flex; align-items: flex-end; }

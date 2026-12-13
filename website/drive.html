@@ -19,9 +19,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/site.css">
+  <link rel="stylesheet" href="/assets/css/site.css?v=b7d872a5">
   <script>document.documentElement.classList.add('js')</script>
-  <script src="/assets/js/site.js" defer></script>
+  <script src="/assets/js/site.js?v=b7d872a5" defer></script>
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://gocruz.app/#org","name":"Crüz","alternateName":"GoCruz","url":"https://gocruz.app/","logo":"https://gocruz.app/icon-512.png","email":"support@gocruz.app","slogan":"Name your price. Get a ride.","areaServed":{"@type":"State","name":"Indiana"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://gocruz.app/"},{"@type":"ListItem","position":2,"name":"Drive","item":"https://gocruz.app/drive"}]}]}</script>
 </head>
 <body>
@@ -112,30 +112,30 @@
 
       <div class="doc reveal" style="max-width:none">
         <h3>At the suggested offer</h3>
-        <table>
+        <div class="table-scroll"><table class="fare-table">
           <thead>
-            <tr><th>Trip</th><th>Rider pays</th><th>Insurance<br><small>to the insurer, at cost</small></th><th>Card fees<br><small>to Stripe</small></th><th>Crüz fee<br><small>share of fare</small></th><th>You keep</th></tr>
+            <tr><th scope="col">Trip</th><th scope="col">Rider pays</th><th scope="col">Insurance</th><th scope="col">Card fees</th><th scope="col">Crüz fee</th><th scope="col">You keep</th></tr>
           </thead>
           <tbody>
-            <tr><td>3 mi</td><td>$8.38</td><td>$0.84</td><td>$0.54</td><td>$1.50 <small>(18%)</small></td><td><strong>$5.50</strong></td></tr>
-            <tr><td>8 mi</td><td>$15.95</td><td>$2.24</td><td>$0.76</td><td>$2.75 <small>(17%)</small></td><td><strong>$10.20</strong></td></tr>
-            <tr><td>15 mi</td><td>$27.03</td><td>$4.20</td><td>$1.08</td><td>$3.00 <small>(11%)</small></td><td><strong>$18.75</strong></td></tr>
-            <tr><td>25 mi</td><td>$42.79</td><td>$7.00</td><td>$1.54</td><td>$3.00 <small>(7%)</small></td><td><strong>$31.25</strong></td></tr>
+            <tr><td data-l="Trip"><b>3 mi</b></td><td data-l="Rider pays">$8.38</td><td data-l="Insurance">$0.84</td><td data-l="Card fees">$0.54</td><td data-l="Crüz fee">$1.50 <small>(18%)</small></td><td data-l="You keep" class="amb"><b>$5.50</b></td></tr>
+            <tr><td data-l="Trip"><b>8 mi</b></td><td data-l="Rider pays">$15.95</td><td data-l="Insurance">$2.24</td><td data-l="Card fees">$0.76</td><td data-l="Crüz fee">$2.75 <small>(17%)</small></td><td data-l="You keep" class="amb"><b>$10.20</b></td></tr>
+            <tr><td data-l="Trip"><b>15 mi</b></td><td data-l="Rider pays">$27.03</td><td data-l="Insurance">$4.20</td><td data-l="Card fees">$1.08</td><td data-l="Crüz fee">$3.00 <small>(11%)</small></td><td data-l="You keep" class="amb"><b>$18.75</b></td></tr>
+            <tr><td data-l="Trip"><b>25 mi</b></td><td data-l="Rider pays">$42.79</td><td data-l="Insurance">$7.00</td><td data-l="Card fees">$1.54</td><td data-l="Crüz fee">$3.00 <small>(7%)</small></td><td data-l="You keep" class="amb"><b>$31.25</b></td></tr>
           </tbody>
-        </table>
+        </table></div>
 
         <h3>At the lowest offer allowed</h3>
-        <table>
+        <div class="table-scroll"><table class="fare-table">
           <thead>
-            <tr><th>Trip</th><th>Rider pays</th><th>Insurance</th><th>Card fees</th><th>Crüz fee</th><th>You keep</th></tr>
+            <tr><th scope="col">Trip</th><th scope="col">Rider pays</th><th scope="col">Insurance</th><th scope="col">Card fees</th><th scope="col">Crüz fee</th><th scope="col">You keep</th></tr>
           </thead>
           <tbody>
-            <tr><td>3 mi</td><td>$7.35</td><td>$0.84</td><td>$0.51</td><td>$1.50 <small>(20%)</small></td><td><strong>$4.50</strong></td></tr>
-            <tr><td>8 mi</td><td>$14.92</td><td>$2.24</td><td>$0.73</td><td>$2.75 <small>(18%)</small></td><td><strong>$9.20</strong></td></tr>
-            <tr><td>15 mi</td><td>$25.49</td><td>$4.20</td><td>$1.04</td><td>$3.00 <small>(12%)</small></td><td><strong>$17.25</strong></td></tr>
-            <tr><td>25 mi</td><td>$40.22</td><td>$7.00</td><td>$1.47</td><td>$3.00 <small>(7%)</small></td><td><strong>$28.75</strong></td></tr>
+            <tr><td data-l="Trip"><b>3 mi</b></td><td data-l="Rider pays">$7.35</td><td data-l="Insurance">$0.84</td><td data-l="Card fees">$0.51</td><td data-l="Crüz fee">$1.50 <small>(20%)</small></td><td data-l="You keep" class="amb"><b>$4.50</b></td></tr>
+            <tr><td data-l="Trip"><b>8 mi</b></td><td data-l="Rider pays">$14.92</td><td data-l="Insurance">$2.24</td><td data-l="Card fees">$0.73</td><td data-l="Crüz fee">$2.75 <small>(18%)</small></td><td data-l="You keep" class="amb"><b>$9.20</b></td></tr>
+            <tr><td data-l="Trip"><b>15 mi</b></td><td data-l="Rider pays">$25.49</td><td data-l="Insurance">$4.20</td><td data-l="Card fees">$1.04</td><td data-l="Crüz fee">$3.00 <small>(12%)</small></td><td data-l="You keep" class="amb"><b>$17.25</b></td></tr>
+            <tr><td data-l="Trip"><b>25 mi</b></td><td data-l="Rider pays">$40.22</td><td data-l="Insurance">$7.00</td><td data-l="Card fees">$1.47</td><td data-l="Crüz fee">$3.00 <small>(7%)</small></td><td data-l="You keep" class="amb"><b>$28.75</b></td></tr>
           </tbody>
-        </table>
+        </table></div>
         <p style="color:var(--mute);font-size:14px">Before tips, which are 100% yours. Our fee is set by the trip’s miles, never by the price: when a rider offers more, you keep everything above it except the ~2.9% card fee. The lowest offer guarantees you at least $4.50 or $1.15 per trip mile, whichever is more; suggested offers aim for $1.25 per mile, and at least $1 more than the minimum. Insurance is $0.28 per mile and is charged on your actual GPS miles, including the drive to the pickup, so your final number can be a little lower on long pickups. Launch defaults; your state's numbers show in the app.</p>
       </div>
 
