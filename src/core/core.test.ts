@@ -161,3 +161,28 @@ describe('format helpers', () => {
     expect(BLOCKERS.PAYOUTS_NOT_ENABLED.title).toBe('Payouts');
   });
 });
+
+import { creditOptions, cardChargeCents, pointsToNextReward, dollars as money } from './index';
+
+describe('Crüz Points', () => {
+  it('offers credit in steps the balance and fare can cover', () => {
+    expect(creditOptions(1200, 1500, 0, 500)).toEqual([0, 500, 1000]);
+    expect(creditOptions(400, 1500, 0, 500)).toEqual([0]);
+    // The card must still be charged 50¢: a $10.40 fare can take at most $5.
+    expect(creditOptions(5000, 1040, 0, 500)).toEqual([0, 500]);
+    // A pre-tip counts toward what credit can cover.
+    expect(creditOptions(5000, 1000, 100, 500)).toEqual([0, 500, 1000]);
+  });
+  it('keeps the list short but always includes the largest credit', () => {
+    expect(creditOptions(10000, 9000, 0, 500)).toEqual([0, 500, 1000, 1500, 8500]);
+  });
+  it('works out the card charge and the next reward', () => {
+    expect(cardChargeCents(1500, 200, 1000)).toBe(700);
+    expect(pointsToNextReward(350, 500)).toBe(150);
+    expect(pointsToNextReward(650, 500)).toBe(0);
+  });
+  it('formats negative amounts for receipt credits', () => {
+    expect(money(-500)).toBe('-$5.00');
+    expect(money(1234)).toBe('$12.34');
+  });
+});

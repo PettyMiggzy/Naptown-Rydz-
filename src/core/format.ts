@@ -38,6 +38,9 @@ const ERRORS: Record<string, string> = {
   WRONG_PIN: 'That PIN is not right.',
   PIN_INVALID: 'That PIN is not right.',
   PIN_LOCKED: 'Too many wrong PINs. Ask the rider to cancel or contact support.',
+  NOT_ENOUGH_POINTS: 'You do not have enough Crüz Points for that.',
+  INVALID_CREDIT: 'Points are used in steps of 500 ($5).',
+  CREDIT_EXCEEDS_FARE: 'That credit is more than this ride costs.',
 };
 
 export function errorMessage(e: unknown): string {
@@ -63,7 +66,7 @@ export const BLOCKERS: Record<string, { title: string; hint: string }> = {
   SUBSCRIPTION_REQUIRED: { title: 'Membership', hint: 'An active membership is required.' },
 };
 
-export const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`;
+export const dollars = (cents: number): string => `${cents < 0 ? '-' : ''}$${(Math.abs(cents) / 100).toFixed(2)}`;
 
 export function duration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
