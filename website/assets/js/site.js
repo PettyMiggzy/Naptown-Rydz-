@@ -42,16 +42,21 @@
   // ---------- Fare calculator ----------
   // Mirrors src/core/pricing.ts with the launch defaults (DEFAULT_PRICING). All math in cents.
   const CFG = {
-    platformProfitCents: 300,
+    platformFeeCapCents: 300,
+    platformFeeBaseCents: 75,
+    platformFeePerMileCents: 25,
     driverMinCents: 450,
     driverMinPerMileCents: 115,
-    driverSuggestedPerMileCents: 140,
-    suggestedMinBumpCents: 150,
+    driverSuggestedPerMileCents: 125,
+    suggestedMinBumpCents: 100,
     insuranceRateCentsPerMile: 28,
     processingFeeBps: 290,
     processingFeeFixedCents: 30,
   };
   const insurance = (mi) => Math.ceil(Math.max(0, mi) * CFG.insuranceRateCentsPerMile - 1e-9);
+  // Crüz fee: 75c + 25c per trip mile, never more than $3. Set from the trip's miles.
+  const platformFee = (mi) =>
+    Math.min(CFG.platformFeeCapCents, CFG.platformFeeBaseCents + Math.ceil(Math.max(0, mi) * CFG.platformFeePerMileCents - 1e-9));
   const processing = (t) => Math.round((t * CFG.processingFeeBps) / 10000) + CFG.processingFeeFixedCents;
   const grossUp = (net) => {
     let t = Math.max(net, Math.floor(((net + CFG.processingFeeFixedCents) * 10000) / (10000 - CFG.processingFeeBps)) - 2);
@@ -59,9 +64,9 @@
     return t;
   };
   const floorPay = (mi) => Math.max(CFG.driverMinCents, Math.ceil(mi * CFG.driverMinPerMileCents - 1e-9));
-  const floorBid = (mi) => grossUp(floorPay(mi) + insurance(mi) + CFG.platformProfitCents);
+  const floorBid = (mi) => grossUp(floorPay(mi) + insurance(mi) + platformFee(mi));
   const suggested = (mi) =>
-    grossUp(Math.max(floorPay(mi) + CFG.suggestedMinBumpCents, Math.ceil(mi * CFG.driverSuggestedPerMileCents - 1e-9)) + insurance(mi) + CFG.platformProfitCents);
+    grossUp(Math.max(floorPay(mi) + CFG.suggestedMinBumpCents, Math.ceil(mi * CFG.driverSuggestedPerMileCents - 1e-9)) + insurance(mi) + platformFee(mi));
   const usd = (c) => '$' + (c / 100).toFixed(2);
 
   const calc = document.querySelector('[data-calc]');
@@ -90,7 +95,7 @@
       const fare = Number(offer.value);
       const proc = processing(fare);
       const ins = insurance(mi);
-      const plat = CFG.platformProfitCents;
+      const plat = platformFee(mi);
       const driver = Math.max(0, fare - proc - ins - plat);
       const perMile = mi > 0 ? driver / mi : 0;
 
@@ -150,7 +155,7 @@
   const half = (c) => Math.round(c / 50) * 50;
   let rideSeq = 0;
 
-  const netOf = (r) => r.bid - processing(r.bid) - insurance(r.miles + r.pickup) - CFG.platformProfitCents + r.tip;
+  const netOf = (r) => r.bid - processing(r.bid) - insurance(r.miles + r.pickup) - platformFee(r.miles) + r.tip;
   const makeRide = (over = {}) => {
     const [from, to, miles, mins] = pick(POOL);
     const sugg = suggested(miles);
@@ -276,7 +281,7 @@
     if (!('IntersectionObserver' in window)) { cb(true); return; }
     new IntersectionObserver(([e]) => cb(e.isIntersecting), { threshold }).observe(el);
   };
-  const keeps = (offer, miles, pickup, tip = 0) => offer - processing(offer) - insurance(miles + pickup) - CFG.platformProfitCents + tip;
+  const keeps = (offer, miles, pickup, tip = 0) => offer - processing(offer) - insurance(miles + pickup) - platformFee(miles) + tip;
   const half = (c) => Math.ceil(c / 50) * 50;
 
   // ---- Hero film + markers ----
@@ -440,7 +445,7 @@
           R.innerHTML = '<div class="r-card fade-in"><div class="demo-label"><b>Dropped off</b></div><div class="r-big">Thanks for riding</div><div class="receipt">' +
             '<div><span>Your offer</span><b>' + usd(FINAL) + '</b></div><div><span>Tip (100% to Jordan)</span><b>' + usd(TIP) + '</b></div>' +
             '<div><span>Jordan keeps</span><b>' + usd(k + TIP) + '</b></div><div><span>Insurance, at cost</span><b>' + usd(insurance(TRIP.mi + TRIP.pickup)) + '</b></div>' +
-            '<div><span>Card processing</span><b>' + usd(processing(FINAL)) + '</b></div><div><span>Crüz (flat)</span><b>' + usd(CFG.platformProfitCents) + '</b></div>' +
+            '<div><span>Card processing</span><b>' + usd(processing(FINAL)) + '</b></div><div><span>Crüz fee</span><b>' + usd(platformFee(TRIP.mi)) + '</b></div>' +
             '<div class="tot"><span>You paid</span><b>' + usd(FINAL + TIP) + '</b></div></div></div>';
         });
       } },
