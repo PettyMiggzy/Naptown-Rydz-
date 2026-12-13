@@ -40,8 +40,9 @@ app.config.ts           Expo config incl. background location permissions
 - **Driver-first pricing** (`src/core/pricing.ts` ≡ SQL `min_bid_floor_cents` /
   `suggested_bid_cents` / `fare_breakdown`, cross-checked to the cent):
   - Driver floor pay = max($4.50, $1.15 × miles).
-  - Floor bid = driver floor pay + insurance + $3.00 platform profit, grossed up for card
-    processing so Stripe never eats the profit. Suggested bid uses $1.40/mile.
+  - Floor bid = driver floor pay + insurance + platform fee, grossed up for card processing
+    so Stripe never eats the fee. The fee is 75¢ + 25¢/mile, capped at $3.00, fixed on the
+    trip at accept (`platform_fee_cents`). Suggested bid uses $1.25/mile.
   - Driver payout = fare − processing − actual Period 2+3 insurance − profit.
   - The server rejects bids under the floor and estimated miles shorter than the straight line.
   - Show riders the real split ("driver keeps $X of your $Y"), not "100% to the driver".
@@ -117,17 +118,17 @@ app.config.ts           Expo config incl. background location permissions
 
 | Setting | Default |
 |---|---|
-| Platform profit per ride | $3.00 |
+| Platform fee per ride | 75¢ + 25¢/mi, max $3.00 (50¢ funds Crüz Points) |
 | Driver minimum pay | max($4.50, $1.15/mi) |
-| Suggested driver pay | $1.40/mi (at least floor + $1.50) |
-| Insurance pass-through | $0.28/mi (placeholder: use the insurer's quote) |
+| Suggested driver pay | $1.25/mi (at least floor + $1.00) |
+| Insurance pass-through | $0.28/mi (placeholder: use the insurer's quote; see `docs/insurance/`) |
 | Card processing estimate | 2.9% + 30¢ |
 | Browse / accept radius | 35 mi / 5 mi |
 | Request expiry | 15 min |
 | Personal insurance required | yes |
 | Driver screening fee / credit back after | $45 / 10 rides |
 
-Not in the $3.00: Stripe Connect per-account and per-payout fees, Google Maps API calls,
+Not in the platform fee: Stripe Connect per-account and per-payout fees, Google Maps API calls,
 chargebacks, and the insurer's deposit or minimum premium.
 
 ## Payments (Stripe Connect)
