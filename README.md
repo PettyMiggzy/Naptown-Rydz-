@@ -112,14 +112,14 @@ app.config.ts           Expo config incl. background location permissions
     `tip_driver_pays_processing` to pass it to the driver instead. Cancelled trips take no tip.
   - *Human-set prices only.* Bids are typed by riders; the server enforces a floor and never
     adjusts a price by who is asking.
-- **Monetization.** A per-ride flat booking fee at launch. Subscription tables and a
+- **Monetization.** A per-ride booking fee at launch (75¢ + 25¢/mi, max $3). Subscription tables and a
   `driver_subscription_required` switch exist for a later monthly membership.
 
 ## Defaults (placeholders: edit `platform_config`, or override per state)
 
 | Setting | Default |
 |---|---|
-| Platform fee per ride | 75¢ + 25¢/mi, max $3.00 (50¢ funds Crüz Points) |
+| Platform fee per ride | 75¢ + 25¢/mi, max $3.00 (rider points and driver rewards come out of it) |
 | Driver minimum pay | max($4.50, $1.15/mi) |
 | Suggested driver pay | $1.25/mi (at least floor + $1.00) |
 | Insurance pass-through | $0.28/mi (placeholder: use the insurer's quote; see `docs/insurance/`) |
@@ -128,6 +128,16 @@ app.config.ts           Expo config incl. background location permissions
 | Request expiry | 15 min |
 | Personal insurance required | yes |
 | Driver screening fee / credit back after | $45 / 10 rides |
+| Rider Crüz Points per ride | 25 up to 3 mi, 40 up to 8 mi, 50 beyond (1 point = 1¢; 500 = $5 credit) |
+| Founding Driver | keep the Crüz fee on the first 50 rides; drivers who sign up before `founding_driver_until` (unset = window open: **set it to the launch date**) |
+| Fee back | every 20th ride, the driver keeps the Crüz fee |
+| Driver milestones | $25 / $75 / $150 at 100 / 500 / 1,000 rides |
+| Rider referral (driver's code) | $10 to the driver after the rider's 10th ride |
+
+Driver rewards never cost Crüz money out of pocket (migration 016). A ride's "net" is the Crüz
+fee minus that rider's points. Founding Driver and fee-back rides pay the driver exactly that
+net; milestones wait until 40% of the driver's lifetime net covers them, and referrals until 50%
+of the referred rider's net does. All are paid as `driver_credits` Stripe transfers.
 
 Not in the platform fee: Stripe Connect per-account and per-payout fees, Google Maps API calls,
 chargebacks, and the insurer's deposit or minimum premium.
