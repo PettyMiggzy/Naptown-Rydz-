@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { errorMessage, NAV_APP_LABEL, NavApp } from '../../src/core';
 import { goOffline } from '../../src/lib/driver';
 import { useAuth } from '../../src/lib/auth';
+import { contactSupport } from '../../src/lib/support';
+import { BRAND } from '../../src/brand';
 import { availableNavApps, getAutoNav, getNavApp, setAutoNav, setNavApp } from '../../src/lib/navigation';
 import { Banner, Button, Card, Chips, H1, H2, P, Screen } from '../../src/ui';
 
@@ -31,6 +33,11 @@ export default function DriverAccount() {
           options={availableNavApps().map((a) => ({ value: a, label: NAV_APP_LABEL[a] }))} />
         <Chips value={autoNav ? 'auto' : 'tap'} onChange={(v) => { const on = v === 'auto'; setAutoNavState(on); void setAutoNav(on); }}
           options={[{ value: 'auto', label: 'Open automatically' }, { value: 'tap', label: 'Only when I tap' }]} />
+      </Card>
+      <Card>
+        <H2>Help</H2>
+        <P dim>Pay, a trip, your documents or your membership: email {BRAND.supportEmail} and a real person will get back to you.</P>
+        <Button title="Email support" kind="secondary" onPress={() => contactSupport('Driver help', `Account: ${session?.user.email ?? ''}\n\n`)} />
       </Card>
       <Button title="Setup checklist" kind="secondary" onPress={() => router.push('/(driver)/onboarding')} />
       <Button title="Switch to riding" kind="secondary" onPress={async () => { await setRole('RIDER'); router.replace('/(rider)'); }} />

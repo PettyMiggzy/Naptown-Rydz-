@@ -170,6 +170,7 @@ reclaimed after 5 min. A crash or Stripe outage delays money but can never doubl
 | `connect-onboarding` | user JWT | Creates the driver's Express account; returns onboarding or dashboard link |
 | `screening-checkout` | user JWT | Screening-fee PaymentIntent for PaymentSheet |
 | `payment-worker` | `x-worker-secret` (JWT check off) | Processes the payment job outbox |
+| `support-alerts` | `x-worker-secret` (JWT check off) | Emails safety reports to support@gocruz.app over SMTP (secrets `SMTP_USER`, `SMTP_PASS`; port 465) |
 | `stripe-webhook` | Stripe signature | Screening paid → Checkr invite; trip holds/captures/cancels; saved cards; `account.updated` → payouts enabled |
 | `checkr-webhook` | Checkr signature | Records clear / consider / suspended / failed |
 
