@@ -117,7 +117,8 @@ describe('mileage', () => {
   });
 });
 
-import { netLine, lockReason, sortBoard, dollars, offerLine, raiseOptions, type BoardRow } from './board';
+import { netLine, lockReason, sortBoard, dollars, offerLine, raiseOptions, sampleBoard, rideTags, isSample, type BoardRow } from './board';
+import { platformFeeCents as feeFor, processingFeeCents as procFor, insuranceFeeCents as insFor } from './pricing';
 
 describe('bid board formatting', () => {
   const row = (o: Partial<BoardRow>): BoardRow => ({
@@ -138,6 +139,23 @@ describe('bid board formatting', () => {
     expect(lockReason(row({}), true)).toBeNull();
     expect(lockReason(row({ can_accept: false, miles_to_unlock: 12.34 }), true)).toBe('Get 12.3 mi closer to unlock');
     expect(lockReason(row({ can_accept: false }), false)).toBe('Go online to accept');
+  });
+  it('builds sample rides with the same math as the server', () => {
+    const rows = sampleBoard();
+    expect(rows.length).toBe(6);
+    for (const r of rows) {
+      expect(isSample(r.request_id)).toBe(true);
+      const net = r.bid_cents - procFor(r.bid_cents) - insFor(r.est_miles + r.pickup_miles) - feeFor(r.est_miles) + r.tip_cents;
+      expect(r.est_driver_net_cents).toBe(net);
+      expect(r.can_accept).toBe(r.pickup_miles <= 5);
+    }
+    expect(rows[rows.length - 1].can_accept).toBe(false); // locked rides sort last
+    expect(rows.some((r) => r.raised_from_cents != null)).toBe(true);
+  });
+  it('tags cards', () => {
+    expect(rideTags(row({ tip_cents: 200 }), true)).toEqual(['New', '+$2 tip']);
+    expect(rideTags(row({ raised_from_cents: 1300 }), false)).toEqual(['Raised']);
+    expect(rideTags(row({ request_id: 'sample-1', tip_cents: 250 }), true)).toEqual(['Sample', '+$2.50 tip']);
   });
   it('lists takeable rides first, best $/mile first', () => {
     const rows = [row({ request_id: 'far', can_accept: false, cents_per_mile: 3 }),

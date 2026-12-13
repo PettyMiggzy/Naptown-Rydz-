@@ -24,3 +24,20 @@ export const colors = {
   warn: '#B26A00',
   ok: '#1B7F3B',
 } as const;
+
+/** Night palette, matching gocruz.app. Used by the driver ride board (drivers work at night). */
+export const night = {
+  bg: '#0A0B0D',
+  card: '#15181D',
+  card2: '#1B1F25',
+  line: 'rgba(255,255,255,0.08)',
+  line2: 'rgba(255,255,255,0.14)',
+  ink: '#F4F1EA',
+  sub: '#A7ABB3',
+  mute: '#6F747D',
+  amber: '#FFB703',
+  amberInk: '#1A1200',
+  amberSoft: 'rgba(255,183,3,0.12)',
+  teal: '#3CCF9E',
+  danger: '#FF6B5E',
+} as const;

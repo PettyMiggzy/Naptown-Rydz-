@@ -243,6 +243,23 @@ supabase db push
 ```
 
 
+## Store builds (EAS)
+
+`eas.json` has three profiles: `development` (dev client for testing on your phone),
+`preview` (installable test build: an APK on Android, ad hoc on iPhone) and `production`
+(App Store / Play Store; build numbers count up on their own).
+
+1. Create the project on expo.dev, link this GitHub repo, and add the project ID to
+   `app.config.ts` (`extra.eas.projectId`; it isn't a secret).
+2. On expo.dev, set `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`,
+   `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` for each environment.
+3. Connect the Apple Developer and Google Play accounts in expo.dev (credentials stay with Expo).
+4. Build `preview` first and test on real phones; then `production` and submit.
+
+The driver ride board shows clearly labelled sample rides (`sampleBoard()` in
+`src/core/board.ts`, same math as `ride_board`) to drivers who aren't approved yet or face an
+empty board, so the board can be tried before launch.
+
 ## App screens (all built; untested on a device until a Supabase project exists)
 
 - `app/(auth)`: email one-time-code sign-in, rider/driver choice (drivers pick a state), waitlist.
